@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Logs e temporários
+*.log
+*.tmp
+*.bak
+
+# Artefatos locais não versionados (Wine, binários proprietários, dumps de engenharia reversa e fotos pessoais)
+prefix/
+app/
+re/
+docs/fotos/

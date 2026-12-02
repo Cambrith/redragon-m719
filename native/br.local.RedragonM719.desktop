@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Redragon Invader Pro M719RGB-PRO V2
+GenericName=Configurador de mouse gamer
+Comment=Ajusta DPI, botões, macros, taxa de resposta e iluminação do mouse sem fio Redragon Invader Pro (receptor 2.4G ou cabo USB)
+Keywords=mouse;gamer;redragon;invader;dpi;macro;rgb;botões;iluminação;
+Exec=python3 /home/cambrith/Projetos/redragon-m719/native/run.py
+Path=/home/cambrith/Projetos/redragon-m719/native
+Icon=br.local.RedragonM719
+Terminal=false
+StartupNotify=true
+StartupWMClass=br.local.RedragonM719
+Categories=Settings;HardwareSettings;
