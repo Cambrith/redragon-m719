@@ -10,6 +10,7 @@ Eventos para a interface (via notify(evento, *args), na thread da interface):
   ("dirty", bool)           ha alteracoes nao gravadas
   ("saving",) / ("saved", ok, texto)
 """
+import math
 import os
 import queue
 import threading
@@ -21,7 +22,87 @@ from .flash import Flash
 from .protocol import DeviceError, Mouse
 
 BACKUP_DIR = os.path.expanduser("~/.local/share/redragon-m719")
-POLL_S = 2.5  # bateria e presenca
+POLL_S = 1.5  # bateria e presenca ao vivo
+
+# Curva de descarga Li-ion 3.7V (milivolts -> porcentagem real)
+_LIION_CURVE = (
+    (3300, 0.0),
+    (3500, 5.0),
+    (3600, 10.0),
+    (3680, 20.0),
+    (3740, 30.0),
+    (3790, 40.0),
+    (3840, 50.0),
+    (3900, 60.0),
+    (3960, 70.0),
+    (4020, 80.0),
+    (4090, 90.0),
+    (4160, 97.0),
+    (4200, 100.0),
+)
+
+
+def round_half_up(value: float) -> int:
+    """Arredondamento padrao: fracao >= 0.5 sobe, < 0.5 desce."""
+    return int(math.floor(value + 0.5))
+
+
+def mv_to_percent(mv: float) -> float:
+    """Interpolacao linear por trechos da curva Li-ion (0.0 a 100.0)."""
+    if mv <= _LIION_CURVE[0][0]:
+        return 0.0
+    if mv >= _LIION_CURVE[-1][0]:
+        return 100.0
+    for (v0, p0), (v1, p1) in zip(_LIION_CURVE, _LIION_CURVE[1:]):
+        if v0 <= mv <= v1:
+            return p0 + (mv - v0) * (p1 - p0) / (v1 - v0)
+    return 100.0
+
+
+class BatteryTracker:
+    """Suaviza a leitura de tensao (mV) e calcula porcentagem precisa com arredondamento consistente."""
+
+    def __init__(self, alpha=0.35):
+        self.alpha = alpha
+        self._ema_mv = None
+        self._charging = None
+        self.last_exact = None
+
+    def reset(self):
+        self._ema_mv = None
+        self._charging = None
+        self.last_exact = None
+
+    def update(self, fw_pct: int, charging: bool, mv: int):
+        """Recebe leitura bruta do mouse e devolve (pct_arredondado, carregando, mv_suavizado)."""
+        if self._charging is not None and charging != self._charging:
+            self._ema_mv = None
+        self._charging = charging
+
+        if 2800 <= mv <= 4500:
+            # Durante a carga a tensao medida sobe levemente pela resistencia interna
+            eff_mv = float(mv)
+            if charging and mv < 4190:
+                taper = max(0.0, (4190 - mv) / 400.0)
+                eff_mv -= min(90.0, 90.0 * taper)
+
+            if self._ema_mv is None:
+                self._ema_mv = eff_mv
+            else:
+                self._ema_mv = self.alpha * eff_mv + (1.0 - self.alpha) * self._ema_mv
+
+            if charging and fw_pct >= 100 and mv >= 4180:
+                exact = 100.0
+            else:
+                exact = mv_to_percent(self._ema_mv)
+            self.last_exact = exact
+            pct = max(0, min(100, round_half_up(exact)))
+            return pct, charging, round_half_up(self._ema_mv)
+
+        # Fallback caso o firmware nao informe mV valido
+        exact = float(max(0, min(100, fw_pct)))
+        self.last_exact = exact
+        return round_half_up(exact), charging, mv
 
 # bits do aviso 0x0A -> trechos da flash a reler
 NOTICE_RANGES = {
@@ -41,6 +122,7 @@ class Backend:
         self.flash = None
         self.state = "searching"
         self.battery = None
+        self._batt_tracker = BatteryTracker()
         self.version = None
         self.cidmid = None
         self.long_range = None
@@ -100,7 +182,16 @@ class Backend:
             pass
         self.mouse = None
         self.flash = None
+        self._batt_tracker.reset()
         self._set_state("offline", msg or "Conexão com o mouse perdida.")
+
+    def _read_battery(self, force_emit=False):
+        raw = self.mouse.battery()
+        cur = self._batt_tracker.update(*raw)
+        prev = self.battery
+        self.battery = cur
+        if force_emit or prev is None or cur[0] != prev[0] or cur[1] != prev[1] or abs(cur[2] - prev[2]) >= 10:
+            self._emit("battery", *cur)
 
     # --------------------------------------------------------------- conexao
     def _connect(self):
@@ -131,7 +222,8 @@ class Backend:
                 with open(first, "wb") as f:
                     f.write(raw)
             self.flash = Flash(raw)
-            self.battery = m.battery()
+            self._batt_tracker.reset()
+            self._read_battery(force_emit=True)
             self.long_range = None
             if self.pid == 0xF5D5:   # longo alcance so existe no receptor
                 try:
@@ -139,7 +231,6 @@ class Backend:
                 except DeviceError:
                     pass
             self._last_poll = time.time()
-            self._emit("battery", *self.battery)
             self._set_state("ready", "")
             self._emit("loaded")
             self._emit("info")
@@ -191,9 +282,11 @@ class Backend:
             return
         if self.state == "asleep":            # acordou: confere se algo mudou
             self._set_state("ready", "")
+            self._batt_tracker.reset()
             self._merge(HEADER_RANGES)
-        self.battery = self.mouse.battery()
-        self._emit("battery", *self.battery)
+            self._read_battery(force_emit=True)
+            return
+        self._read_battery()
 
     def _on_notice(self, bits):
         if os.environ.get("RD_DEBUG"):
@@ -205,8 +298,7 @@ class Backend:
             if bits & b:
                 ranges += rs
         if bits & 0x40:
-            self.battery = self.mouse.battery()
-            self._emit("battery", *self.battery)
+            self._read_battery(force_emit=True)
         if full:
             raw = self.mouse.read_all_flash()
             GLib.idle_add(lambda: (self._apply(0, raw, True), False)[1])
