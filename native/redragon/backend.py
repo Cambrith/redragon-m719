@@ -147,6 +147,10 @@ class Backend:
         self.q.put(None)
         try:
             if self.mouse:
+                try:
+                    self.mouse.set_pc_driver_status(False)
+                except (DeviceError, OSError):
+                    pass
                 self.mouse.close()
         except OSError:
             pass
@@ -178,8 +182,12 @@ class Backend:
                 self._lost(str(e))
             except DeviceError:
                 # Timeout pontual no link 2.4G nao significa que o receptor foi desconectado:
-                # mantem a flash carregada e deixa _poll() tratar eventual repouso.
-                self._register_miss()
+                # só conta como repouso se online() realmente retornar False.
+                try:
+                    if self.mouse is not None and not self.mouse.online():
+                        self._register_miss()
+                except (DeviceError, OSError):
+                    self._register_miss()
 
     def _register_miss(self):
         self._sleep_misses += 1
@@ -198,8 +206,8 @@ class Backend:
         self._batt_tracker.reset()
         self._set_state("offline", msg or tr("wait.offline.lost"))
 
-    def _read_battery(self, force_emit=False):
-        raw = self.mouse.battery()
+    def _read_battery(self, force_emit=False, timeout=0.5, retries=2):
+        raw = self.mouse.battery(timeout=timeout, retries=retries)
         cur = self._batt_tracker.update(*raw)
         prev = self.battery
         self.battery = cur
@@ -235,6 +243,10 @@ class Backend:
                     self.mouse, self.pid = m, m.pid
                 online = m.online()
             self._set_state("reading", tr("wait.reading.sub"))
+            try:
+                m.set_pc_driver_status(True)
+            except DeviceError:
+                pass
             self.version = m.version()
             try:
                 self.cidmid = m.cid_mid()
@@ -321,6 +333,10 @@ class Backend:
                 pass
         self.mouse, self.pid = m, new_pid
         self._sleep_misses = 0
+        try:
+            m.set_pc_driver_status(True)
+        except DeviceError:
+            pass
         self._emit("info")
         return True
 
@@ -345,18 +361,19 @@ class Backend:
             self._set_state("ready", "")
             self._batt_tracker.reset()
             try:
+                self.mouse.set_pc_driver_status(True)
                 self._merge(HEADER_RANGES)
                 self._read_battery(force_emit=True)
             except DeviceError:
-                self._register_miss()
-                return
+                pass
             if self.flash is not None and self.flash.dirty() and self.autosave:
                 GLib.idle_add(self.save_now)
             return
         try:
             self._read_battery()
         except DeviceError:
-            self._register_miss()
+            # Falha pontual de bateria com online()==True nao significa repouso
+            pass
 
     def _on_notice(self, bits):
         if os.environ.get("RD_DEBUG"):
@@ -428,7 +445,11 @@ class Backend:
                 GLib.idle_add(lambda: (self.notify("dirty", flash.dirty()), False)[1])
             except DeviceError as e:
                 self._emit("saved", False, str(e))
-                self._register_miss()
+                try:
+                    if self.mouse is not None and not self.mouse.online():
+                        self._register_miss()
+                except (DeviceError, OSError):
+                    self._register_miss()
 
         self.q.put(job)
         return False

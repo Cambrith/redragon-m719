@@ -217,17 +217,17 @@ class Mouse:
         if back != data:
             raise DeviceError(tr("err.verify_failed", addr=f"{addr:#06x}"))
 
-    def battery(self):
+    def battery(self, timeout=1.0, retries=4):
         """-> (porcentagem, carregando, milivolts)"""
-        d = self.xfer(make_packet(CMD["BATTERY"]))
+        d = self.xfer(make_packet(CMD["BATTERY"]), timeout=timeout, retries=retries)
         return d[6], bool(d[7]), (d[8] << 8) | d[9]
 
     def version(self):
         d = self.xfer(make_packet(CMD["READ_VERSION"]))
         return d[6], d[7]
 
-    def online(self):
-        d = self.xfer(make_packet(CMD["ONLINE"]))
+    def online(self, timeout=0.6, retries=2):
+        d = self.xfer(make_packet(CMD["ONLINE"]), timeout=timeout, retries=retries)
         return bool(d[6])
 
     def long_range(self):

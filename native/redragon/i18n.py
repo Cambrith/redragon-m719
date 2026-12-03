@@ -393,8 +393,8 @@ STRINGS = {
 
     "set.power.title": {"pt": "Energia", "en": "Power"},
     "set.power.desc": {
-        "pt": "O mouse apaga os LEDs e entra em repouso após ficar inativo (padrão: 3 min).",
-        "en": "The mouse turns off LEDs and sleeps when idle (default: 3 min).",
+        "pt": "Tempo sem movimento até apagar os LEDs e entrar em repouso profundo (padrão: 3 min).",
+        "en": "Idle time before lighting turns off and mouse enters deep sleep (default: 3 min).",
     },
     "set.power.awake": {
         "pt": "Manter o mouse acordado por mais tempo",
@@ -406,8 +406,8 @@ STRINGS = {
     },
     "set.power.sleep": {"pt": "Tempo até dormir", "en": "Sleep timeout"},
     "set.power.sleep_sub": {
-        "pt": "Tempo inativo até apagar a luz e entrar em repouso",
-        "en": "Idle time before lighting turns off and mouse enters sleep",
+        "pt": "Tempo parado até apagar a luz e entrar em repouso profundo",
+        "en": "Idle time before lighting turns off and mouse enters deep sleep",
     },
     "set.power.custom_ms": {"pt": "{m} min {s} s (atual)", "en": "{m} min {s} s (current)"},
     "set.power.custom_m": {"pt": "{m} min (atual)", "en": "{m} min (current)"},
