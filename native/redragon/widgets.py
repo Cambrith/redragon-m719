@@ -10,6 +10,8 @@ gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
 
+from .i18n import tr
+
 RES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "res")
 RED = "#ff0400"
 
@@ -34,6 +36,10 @@ CSS = f"""
 .wait-dim {{ opacity: .5; }}
 .wait-model {{ letter-spacing: 2px; font-size: 12px; font-weight: 700; color: #9a9aa4; }}
 .hint {{ color: #9a9aa4; font-size: 12px; }}
+.hint-pill {{ background: alpha(#ffffff, .045); border: 1px solid alpha(#ffffff, .09);
+    border-radius: 999px; padding: 6px 14px; margin-top: 4px; }}
+.hint-pill image {{ color: #ff6a64; }}
+.hint-pill label {{ color: #c8c8d2; font-size: 12px; font-weight: 500; }}
 .keynum {{ border-radius: 999px; min-width: 28px; min-height: 28px; font-weight: 800;
     background: {RED}; color: #fff; }}
 row.selected-key {{ background: alpha({RED}, .16); }}
@@ -252,7 +258,10 @@ class BatteryChip(Gtk.Box):
     def set_value(self, pct, charging, mv):
         self.pct, self.charging, self.mv = pct, charging, mv
         self.lb.set_text(f"{pct}%")
-        self.set_tooltip_text(f"Bateria {pct}%  ·  {mv / 1000:.2f} V" + ("  ·  carregando" if charging else ""))
+        tip = tr("batt.tooltip", pct=pct, v=mv / 1000)
+        if charging:
+            tip += tr("batt.charging_suffix")
+        self.set_tooltip_text(tip)
         self.icon.queue_draw()
 
     def set_unknown(self, text="—"):
@@ -309,7 +318,7 @@ class StageChip(Gtk.ToggleButton):
     def set_data(self, dpi, rgb, current):
         self.dpi.set_text(str(dpi))
         self.bar.set_rgb(rgb)
-        self.cur.set_text("● em uso" if current else " ")
+        self.cur.set_text(tr("sensor.dpi.in_use") if current else " ")
 
 
 class MousePhoto(Gtk.Box):
@@ -347,10 +356,15 @@ class MousePhoto(Gtk.Box):
 
         self.append(self.area)
 
-        hint = Gtk.Label(label="Clique em um número na foto ou na lista ao lado para editar")
-        hint.add_css_class("hint")
-        hint.set_halign(Gtk.Align.CENTER)
-        self.append(hint)
+        hint_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        hint_box.add_css_class("hint-pill")
+        hint_box.set_halign(Gtk.Align.CENTER)
+        hint_icon = Gtk.Image.new_from_icon_name("input-mouse-symbolic")
+        hint_icon.set_pixel_size(14)
+        hint_lbl = Gtk.Label(label=tr("buttons.hint"))
+        hint_box.append(hint_icon)
+        hint_box.append(hint_lbl)
+        self.append(hint_box)
 
     def _hit(self, x, y):
         best, best_d = None, self.HIT_R * self.HIT_R

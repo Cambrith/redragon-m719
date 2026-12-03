@@ -11,6 +11,8 @@ import select
 import threading
 import time
 
+from .i18n import tr
+
 VID = 0x3554
 PIDS = (0xF5D5, 0xF55E)  # receptor sem fio, mouse por cabo
 REPORT_ID = 0x08
@@ -80,7 +82,7 @@ class Mouse:
     def __init__(self, path=None):
         self.path, self.pid = (path, None) if path else find_hidraw()
         if not self.path:
-            raise DeviceError("Receptor/mouse Redragon nao encontrado (3554:F5D5).")
+            raise DeviceError(tr("err.not_found"))
         self.fd = None
         self.lock = threading.RLock()
         self.last_input = []  # relatorios ID != 8 (movimento etc.), ignorados
@@ -91,9 +93,7 @@ class Mouse:
         try:
             self.fd = os.open(self.path, os.O_RDWR | os.O_NONBLOCK)
         except PermissionError as e:
-            raise DeviceError(
-                f"Sem permissao em {self.path}. Falta a regra udev "
-                "(70-redragon-m719.rules).") from e
+            raise DeviceError(tr("err.permission", path=self.path)) from e
         return self
 
     def close(self):
@@ -161,7 +161,7 @@ class Mouse:
                     elif d and d[0] != REPORT_ID:
                         self.last_input.append(d)
                         del self.last_input[:-8]
-            raise DeviceError(f"Sem resposta do mouse (cmd {packet[1]:#x}). Ele esta ligado?")
+            raise DeviceError(tr("err.no_response", cmd=f"{packet[1]:#x}"))
 
     # --- comandos ----------------------------------------------------------
     def read_flash(self, addr, length):
@@ -192,7 +192,7 @@ class Mouse:
             pos += len(part)
         back = self.read_flash(addr, len(data))
         if back != data:
-            raise DeviceError(f"Verificacao falhou ao gravar em {addr:#06x}.")
+            raise DeviceError(tr("err.verify_failed", addr=f"{addr:#06x}"))
 
     def battery(self):
         """-> (porcentagem, carregando, milivolts)"""

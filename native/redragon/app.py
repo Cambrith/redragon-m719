@@ -10,12 +10,19 @@ gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
-from . import keys, widgets as W
+from . import i18n, keys, widgets as W
 from .backend import BACKUP_DIR, Backend
+from .i18n import tr
 from .pages import ButtonPage, LightPage, MacroPage, SensorPage, SettingPage
 
 TITLE = "Redragon Invader Pro M719RGB-PRO V2"
-TABS = [("Botões", "tab0"), ("Sensor", "tab1"), ("Macros", "tab2"), ("Luz", "tab3"), ("Ajustes", "tab4")]
+TABS = [
+    ("tab.buttons", "tab0"),
+    ("tab.sensor", "tab1"),
+    ("tab.macros", "tab2"),
+    ("tab.light", "tab3"),
+    ("tab.settings", "tab4"),
+]
 SETTINGS_FILE = os.path.expanduser("~/.config/redragon-m719/settings.json")
 
 
@@ -52,6 +59,14 @@ class Ctx:
     def refresh_all(self):
         self.win.refresh_pages(full=True)
 
+    def set_language(self, code):
+        if code == i18n.get_lang():
+            return
+        i18n.set_lang(code)
+        self.win.settings["language"] = code
+        self.win.save_prefs()
+        self.win.rebuild_ui()
+
     def set_key_capture(self, fn):
         self.win.key_capture = fn
 
@@ -71,18 +86,16 @@ class Ctx:
         try:
             cb(f.get_path())
         except OSError as e:
-            self.toast(f"Erro: {e}")
+            self.toast(tr("err.generic", e=e))
 
     def confirm_reset(self):
         path = os.path.join(BACKUP_DIR, "flash-original.bin")
         if not os.path.exists(path):
-            self.toast("Não há cópia original salva.")
+            self.toast(tr("reset.no_backup"))
             return
-        dlg = Adw.AlertDialog.new("Restaurar a configuração original?",
-                                  "Isso grava no mouse a configuração salva na primeira conexão. "
-                                  "Todas as suas alterações serão desfeitas.")
-        dlg.add_response("cancel", "Cancelar")
-        dlg.add_response("ok", "Restaurar")
+        dlg = Adw.AlertDialog.new(tr("reset.title"), tr("reset.body"))
+        dlg.add_response("cancel", tr("common.cancel"))
+        dlg.add_response("ok", tr("common.restore"))
         dlg.set_response_appearance("ok", Adw.ResponseAppearance.DESTRUCTIVE)
         dlg.set_default_response("cancel")
         dlg.set_close_response("cancel")
@@ -108,15 +121,15 @@ class ComboDialog(Adw.Window):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         for s in ("top", "bottom", "start", "end"):
             getattr(box, f"set_margin_{s}")(24)
-        t = Gtk.Label(label="Pressione a combinação de teclas")
+        t = Gtk.Label(label=tr("combo.title"))
         t.add_css_class("title-3")
-        sub = Gtk.Label(label="Até 3 teclas. Esc cancela.")
+        sub = Gtk.Label(label=tr("combo.sub"))
         sub.add_css_class("dim")
         self.lb = Gtk.Label(label="…")
         self.lb.add_css_class("bigvalue")
         self.lb.set_margin_top(8)
         self.lb.set_margin_bottom(8)
-        cancel = Gtk.Button(label="Cancelar")
+        cancel = Gtk.Button(label=tr("common.cancel"))
         cancel.connect("clicked", lambda *_: self.close())
         for w in (t, sub, self.lb, cancel):
             box.append(w)
@@ -137,8 +150,8 @@ class ComboDialog(Adw.Window):
         elif ev in keys.EVDEV_TO_HID and len(self.order) < (2 if self.mods else 3):
             if keys.EVDEV_TO_HID[ev] not in self.order:
                 self.order.append(keys.EVDEV_TO_HID[ev])
-        mods = " + ".join(n for m, n in keys.MOD_NAMES.items() if self.mods & m)
-        parts = ([mods] if mods else []) + [keys.HID_NAMES.get(u, hex(u)) for u in self.order]
+        mods = keys.format_mods(self.mods)
+        parts = ([mods] if mods else []) + [keys.hid_name(u) for u in self.order]
         self.lb.set_text(" + ".join(parts) or "…")
         return True
 
@@ -162,16 +175,17 @@ class TabBar(Gtk.Box):
         self.add_css_class("rd-tabs")
         self.on_select = on_select
         self.btns = []
-        for i, (title, icon) in enumerate(TABS):
+        for i, (tr_key, icon) in enumerate(TABS):
             b = Gtk.ToggleButton()
             b.add_css_class("flat")
             box = Gtk.Box(spacing=8)
             img = Gtk.Image.new_from_paintable(W.tex(f"icons/{icon}.png"))
             img.set_pixel_size(20)
+            lbl = Gtk.Label(label=tr(tr_key))
             box.append(img)
-            box.append(Gtk.Label(label=title))
+            box.append(lbl)
             b.set_child(box)
-            b._img, b._icon = img, icon
+            b._img, b._icon, b._lbl, b._tr_key = img, icon, lbl, tr_key
             if self.btns:
                 b.set_group(self.btns[0])
             b.connect("toggled", self._toggled, i)
@@ -180,6 +194,10 @@ class TabBar(Gtk.Box):
 
     def start(self):
         self.btns[0].set_active(True)
+
+    def update_labels(self):
+        for b in self.btns:
+            b._lbl.set_text(tr(b._tr_key))
 
     def _toggled(self, b, i):
         b._img.set_from_paintable(W.tex(f"icons/{b._icon}{'_red' if b.get_active() else ''}.png"))
@@ -194,6 +212,10 @@ class MainWindow(Adw.ApplicationWindow):
         self.set_size_request(900, 600)
         self.key_capture = None
         self.settings = load_settings()
+        if "language" in self.settings:
+            i18n.set_lang(self.settings["language"])
+        self.active_tab = 0
+        self._last_state = ("searching", "")
         self.ctx = Ctx(self)
         self.backend = Backend(self._on_event)
         self.backend.autosave = True
@@ -217,16 +239,14 @@ class MainWindow(Adw.ApplicationWindow):
         hb.pack_end(self.batt)
         view.add_top_bar(hb)
 
-        self.banner = Adw.Banner.new("O mouse está dormindo. Mexa-o para voltar a sincronizar.")
+        self.banner = Adw.Banner.new(tr("banner.asleep"))
         view.add_top_bar(self.banner)
 
         # ---- paginas
-        self.pages = [ButtonPage(self.ctx), SensorPage(self.ctx), MacroPage(self.ctx), LightPage(self.ctx),
-                      SettingPage(self.ctx)]
         self.stack = Gtk.Stack()
         self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
-        for i, p in enumerate(self.pages):
-            self.stack.add_named(p, f"p{i}")
+        self.pages = []
+        self._build_pages()
         self.root_stack = Gtk.Stack()
         self.root_stack.add_named(self.stack, "main")
 
@@ -236,9 +256,9 @@ class MainWindow(Adw.ApplicationWindow):
         wait.set_halign(Gtk.Align.CENTER)
         self.wait_ring = W.SyncRing()
         self.wait_ring.set_margin_bottom(8)
-        self.wait_title = Gtk.Label(label="Procurando o mouse…")
+        self.wait_title = Gtk.Label(label=tr("wait.searching.title"))
         self.wait_title.add_css_class("title-1")
-        self.wait_sub = Gtk.Label(label="")
+        self.wait_sub = Gtk.Label(label=tr("wait.searching.sub"))
         self.wait_sub.add_css_class("dim")
         self.wait_sub.set_wrap(True)
         self.wait_sub.set_max_width_chars(52)
@@ -260,6 +280,50 @@ class MainWindow(Adw.ApplicationWindow):
         self.backend.start()
 
     # ------------------------------------------------------------------ util
+    def _build_pages(self):
+        for p in self.pages:
+            self.stack.remove(p)
+        self.pages = [
+            ButtonPage(self.ctx),
+            SensorPage(self.ctx),
+            MacroPage(self.ctx),
+            LightPage(self.ctx),
+            SettingPage(self.ctx),
+        ]
+        for i, p in enumerate(self.pages):
+            self.stack.add_named(p, f"p{i}")
+
+    def rebuild_ui(self):
+        """Reconstrói a interface inteira no novo idioma sem interromper a conexão."""
+        if self.key_capture:
+            self.pages[2].stop_rec()
+        self.tabs.update_labels()
+        self.banner.set_title(tr("banner.asleep"))
+        self._build_pages()
+        self.stack.set_visible_child_name(f"p{self.active_tab}")
+        if self.backend.flash is not None:
+            self.refresh_pages(full=True)
+        if self.backend.battery is not None and self._last_state[0] == "ready":
+            self.batt.set_value(*self.backend.battery)
+        elif self._last_state[0] == "asleep":
+            self.batt.set_unknown(tr("batt.asleep"))
+        self._apply_wait_texts(*self._last_state)
+
+    def _apply_wait_texts(self, state, text):
+        titles = {
+            "searching": tr("wait.searching.title"),
+            "reading": tr("wait.reading.title"),
+            "offline": tr("wait.offline.title"),
+            "waking": tr("wait.waking.title"),
+        }
+        default_subs = {
+            "searching": tr("wait.searching.sub"),
+            "reading": tr("wait.reading.sub"),
+            "waking": tr("wait.waking.sub"),
+        }
+        self.wait_title.set_text(titles.get(state, state))
+        self.wait_sub.set_text(default_subs.get(state, text or ""))
+
     def _key(self, down, keycode):
         if self.key_capture:
             self.key_capture(down, keycode - 8)
@@ -267,6 +331,7 @@ class MainWindow(Adw.ApplicationWindow):
         return False
 
     def _select_tab(self, i):
+        self.active_tab = i
         self.stack.set_visible_child_name(f"p{i}")
         if self.key_capture:
             self.pages[2].stop_rec()
@@ -289,19 +354,17 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_event(self, ev, *a):
         if ev == "state":
             state, text = a
+            self._last_state = (state, text)
             self.banner.set_revealed(state == "asleep")
             if state in ("ready", "asleep"):
                 self.wait_ring.set_running(False)
                 self.root_stack.set_visible_child_name("main")
                 if state == "asleep":
-                    self.batt.set_unknown("dormindo")
+                    self.batt.set_unknown(tr("batt.asleep"))
             else:
                 self.root_stack.set_visible_child_name("wait")
                 self.wait_ring.set_state(state)
-                titles = {"searching": "Procurando o mouse…", "reading": "Lendo as configurações",
-                          "offline": "Mouse não encontrado", "waking": "Mouse em repouso"}
-                self.wait_title.set_text(titles.get(state, state))
-                self.wait_sub.set_text(text or "")
+                self._apply_wait_texts(state, text)
                 if state != "reading":
                     self.batt.set_unknown("—")
         elif ev == "progress":
@@ -318,7 +381,7 @@ class MainWindow(Adw.ApplicationWindow):
         elif ev == "saved":
             ok, text = a
             if not ok:
-                self.ctx.toast(f"Erro ao gravar: {text}")
+                self.ctx.toast(tr("err.save", text=text))
 
 
 class App(Adw.Application):

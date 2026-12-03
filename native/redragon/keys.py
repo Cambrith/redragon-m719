@@ -1,4 +1,5 @@
 """Tabelas de teclas: evdev -> HID e funcoes dos botoes (do arquivo de idioma original)."""
+from .i18n import tr
 
 # evdev keycode (GTK hardware keycode - 8) -> uso HID (pagina de teclado)
 EVDEV_TO_HID = {
@@ -15,76 +16,113 @@ EVDEV_TO_HID = {
 }
 # modificadores: evdev -> mascara HID
 EVDEV_MOD = {29: 0x01, 42: 0x02, 56: 0x04, 125: 0x08, 97: 0x10, 54: 0x20, 100: 0x40, 126: 0x80}
-MOD_NAMES = {0x01: "Ctrl", 0x02: "Shift", 0x04: "Alt", 0x08: "Win",
-             0x10: "Ctrl dir.", 0x20: "Shift dir.", 0x40: "Alt dir.", 0x80: "Win dir."}
 
 _LETTERS = "abcdefghijklmnopqrstuvwxyz"
-HID_NAMES = {0x04 + i: c.upper() for i, c in enumerate(_LETTERS)}
-HID_NAMES.update({0x1E + i: str((i + 1) % 10) for i in range(10)})
-HID_NAMES.update({0x28: "Enter", 0x29: "Esc", 0x2A: "Backspace", 0x2B: "Tab", 0x2C: "Espaço",
-                  0x2D: "-", 0x2E: "=", 0x2F: "[", 0x30: "]", 0x31: "\\", 0x33: ";", 0x34: "'",
-                  0x35: "`", 0x36: ",", 0x37: ".", 0x38: "/", 0x39: "CapsLock",
-                  0x46: "PrtSc", 0x47: "ScrollLock", 0x48: "Pause", 0x49: "Insert", 0x4A: "Home",
-                  0x4B: "PageUp", 0x4C: "Delete", 0x4D: "End", 0x4E: "PageDown", 0x4F: "→",
-                  0x50: "←", 0x51: "↓", 0x52: "↑", 0x53: "NumLock"})
-HID_NAMES.update({0x3A + i: f"F{i + 1}" for i in range(12)})
+_HID_STATIC = {0x04 + i: c.upper() for i, c in enumerate(_LETTERS)}
+_HID_STATIC.update({0x1E + i: str((i + 1) % 10) for i in range(10)})
+_HID_STATIC.update({
+    0x28: "Enter", 0x29: "Esc", 0x2A: "Backspace", 0x2B: "Tab",
+    0x2D: "-", 0x2E: "=", 0x2F: "[", 0x30: "]", 0x31: "\\", 0x33: ";", 0x34: "'",
+    0x35: "`", 0x36: ",", 0x37: ".", 0x38: "/", 0x39: "CapsLock",
+    0x46: "PrtSc", 0x47: "ScrollLock", 0x48: "Pause", 0x49: "Insert", 0x4A: "Home",
+    0x4B: "PageUp", 0x4C: "Delete", 0x4D: "End", 0x4E: "PageDown", 0x4F: "→",
+    0x50: "←", 0x51: "↓", 0x52: "↑", 0x53: "NumLock",
+})
+_HID_STATIC.update({0x3A + i: f"F{i + 1}" for i in range(12)})
 
 # tipos de evento de macro (nibble baixo do byte 0)
 EV_MODIFIER, EV_KEY, EV_MOUSE, EV_DELAY = 0, 1, 4, 0xF
-MOUSE_NAMES = {1: "Botão esquerdo", 2: "Botão direito", 4: "Botão do meio", 8: "Voltar", 16: "Avançar"}
+_MOUSE_KEYS = {1: "fn.left", 2: "fn.right", 4: "fn.middle", 8: "fn.back", 16: "fn.forward"}
+
+
+def mod_names():
+    return {
+        0x01: "Ctrl", 0x02: "Shift", 0x04: "Alt", 0x08: "Win",
+        0x10: tr("mod.rctrl"), 0x20: tr("mod.rshift"), 0x40: tr("mod.ralt"), 0x80: tr("mod.rwin"),
+    }
+
+
+def hid_name(code, fallback=None):
+    if code == 0x2C:
+        return tr("key.space")
+    if code in _HID_STATIC:
+        return _HID_STATIC[code]
+    return fallback if fallback is not None else hex(code)
+
+
+def format_mods(mask):
+    return " + ".join(n for m, n in mod_names().items() if mask & m)
 
 
 def event_text(e):
     """Texto de um MacroEvent para listas."""
     arrow = {0: "↓", 1: "↑"}.get(e.state, "·")
     if e.type == EV_DELAY:
-        return f"Atraso {e.delay} ms"
+        return tr("ev.delay", ms=e.delay)
     if e.type == EV_MODIFIER:
-        name = " + ".join(n for m, n in MOD_NAMES.items() if e.value & m) or f"mod {e.value:#x}"
+        name = format_mods(e.value) or f"mod {e.value:#x}"
     elif e.type == EV_KEY:
-        name = HID_NAMES.get(e.value, f"tecla {e.value:#04x}")
+        name = hid_name(e.value, tr("ev.key", code=f"{e.value:#04x}"))
     elif e.type == EV_MOUSE:
-        name = MOUSE_NAMES.get(e.value, f"mouse {e.value}")
+        k = _MOUSE_KEYS.get(e.value)
+        name = tr(k) if k else f"mouse {e.value}"
     else:
-        name = f"tipo {e.type} valor {e.value}"
+        name = tr("ev.type_val", t=e.type, v=e.value)
     txt = f"{arrow} {name}"
     if e.delay:
         txt += f"   ({e.delay} ms)"
     return txt
 
 
-# funcoes dos botoes: (rotulo, tipo, valor, tem_submenu)  -- do KeyFunction do idioma original
+# funcoes dos botoes: (id_estavel, tipo, valor, tem_submenu)
 KEY_FUNCTIONS = [
-    ("Botão esquerdo", 1, 0x0001, False), ("Botão direito", 1, 0x0002, False),
-    ("Botão do meio", 1, 0x0004, False), ("Voltar", 1, 0x0008, False), ("Avançar", 1, 0x0010, False),
-    ("Alternar taxa de resposta", 7, 0, False), ("Disparo rápido", 4, 0, False),
-    ("Combinação de teclas", 5, 0, False), ("Desativado", 0, 0, False),
-    ("Rolagem cima/baixo", 0x0B, 0, True), ("Rolagem esquerda/direita", 3, 0, True),
-    ("Trocar DPI", 2, 0, True), ("Tecla de mídia", 5, 0, True), ("Travar DPI", 0x0A, 0, True),
-    ("Macro", 6, 0, True),
+    ("left", 1, 0x0001, False),
+    ("right", 1, 0x0002, False),
+    ("middle", 1, 0x0004, False),
+    ("back", 1, 0x0008, False),
+    ("forward", 1, 0x0010, False),
+    ("rate", 7, 0, False),
+    ("fire", 4, 0, False),
+    ("combo", 5, 0, False),
+    ("disabled", 0, 0, False),
+    ("scroll_v", 0x0B, 0, True),
+    ("scroll_h", 3, 0, True),
+    ("dpi", 2, 0, True),
+    ("media", 5, 0, True),
+    ("dpi_lock", 0x0A, 0, True),
+    ("macro", 6, 0, True),
 ]
+
 SUB_FUNCTIONS = {
-    "Trocar DPI": [("Alternar DPI", 2, 1), ("DPI +", 2, 2), ("DPI −", 2, 3)],
-    "Rolagem esquerda/direita": [("Rolar para a esquerda", 3, 1), ("Rolar para a direita", 3, 2)],
-    "Rolagem cima/baixo": [("Rolar para cima", 0x0B, 1), ("Rolar para baixo", 0x0B, 2)],
-    "Tecla de mídia": [
-        ("Player de mídia", 5, 0x0183), ("Play/Pausa", 5, 0x00CD), ("Próxima", 5, 0x00B5),
-        ("Anterior", 5, 0x00B6), ("Parar", 5, 0x00B7), ("Mudo", 5, 0x00E2), ("Volume +", 5, 0x00E9),
-        ("Volume −", 5, 0x00EA), ("E-mail", 5, 0x018A), ("Calculadora", 5, 0x0192),
-        ("Meu computador", 5, 0x0194), ("Página inicial", 5, 0x0223), ("Pesquisar", 5, 0x0221),
-        ("Navegador: avançar", 5, 0x0225), ("Navegador: voltar", 5, 0x0224),
-        ("Navegador: parar", 5, 0x0226), ("Navegador: atualizar", 5, 0x0227),
-        ("Navegador: favoritos", 5, 0x022A)],
-    "Travar DPI": [(f"{(v + 1) * 50}", 0x0A, v) for v in range(1, 24, 2)],
+    "dpi": [("sub.dpi_loop", 2, 1), ("sub.dpi_up", 2, 2), ("sub.dpi_down", 2, 3)],
+    "scroll_h": [("sub.scroll_left", 3, 1), ("sub.scroll_right", 3, 2)],
+    "scroll_v": [("sub.scroll_up", 0x0B, 1), ("sub.scroll_down", 0x0B, 2)],
+    "media": [
+        ("media.player", 5, 0x0183), ("media.play_pause", 5, 0x00CD), ("media.next", 5, 0x00B5),
+        ("media.prev", 5, 0x00B6), ("media.stop", 5, 0x00B7), ("media.mute", 5, 0x00E2),
+        ("media.vol_up", 5, 0x00E9), ("media.vol_down", 5, 0x00EA), ("media.email", 5, 0x018A),
+        ("media.calc", 5, 0x0192), ("media.computer", 5, 0x0194), ("media.home", 5, 0x0223),
+        ("media.search", 5, 0x0221), ("media.br_fwd", 5, 0x0225), ("media.br_back", 5, 0x0224),
+        ("media.br_stop", 5, 0x0226), ("media.br_refresh", 5, 0x0227), ("media.br_fav", 5, 0x022A),
+    ],
+    "dpi_lock": [(f"{(v + 1) * 50}", 0x0A, v) for v in range(1, 24, 2)],
+    "macro": [],
 }
-SUB_FUNCTIONS["Macro"] = []  # preenchido com os macros gravados
+
+
+def fn_label(fn_id):
+    return tr(f"fn.{fn_id}")
+
+
+def sub_label(key):
+    return tr(key)
 
 
 def media_name(usage):
-    for lab, t, val in SUB_FUNCTIONS["Tecla de mídia"]:
+    for key, _t, val in SUB_FUNCTIONS["media"]:
         if val == usage:
-            return lab
-    return f"Mídia {usage:#06x}"
+            return tr(key)
+    return tr("desc.media_unknown", usage=f"{usage:#06x}")
 
 
 def describe_key(fn, macros=None, shortcut=None):
@@ -94,27 +132,28 @@ def describe_key(fn, macros=None, shortcut=None):
         if shortcut and shortcut.events:
             st, typ, a, b = shortcut.events[0]
             if typ == 2:
-                return "Mídia: " + media_name(a | (b << 8))
+                return tr("desc.media_prefix", name=media_name(a | (b << 8)))
             names = []
             for st, typ, a, b in shortcut.events:
                 if st != 0:
                     continue
                 if typ == EV_MODIFIER:
-                    names.append(" + ".join(n for m, n in MOD_NAMES.items() if a & m))
+                    names.append(format_mods(a))
                 else:
-                    names.append(HID_NAMES.get(a, f"{a:#x}"))
-            return "Combinação: " + " + ".join(names)
-        return "Combinação de teclas (vazia)"
-    for lab, t, val, sub in KEY_FUNCTIONS:
+                    names.append(hid_name(a, f"{a:#x}"))
+            return tr("desc.combo_prefix", combo=" + ".join(names))
+        return tr("desc.combo_empty")
+    for fn_id, t, val, sub in KEY_FUNCTIONS:
         if not sub and t == fn.type and (val == v or t in (4, 7, 0)):
-            return lab
+            return fn_label(fn_id)
     if fn.type == 6:
         name = ""
         if macros and fn.p1 < len(macros):
             name = macros[fn.p1].name
         return f"Macro: {name or fn.p1 + 1}"
     for grp, items in SUB_FUNCTIONS.items():
-        for lab, t, val in items:
-            if t == fn.type and val == v and grp != "Tecla de mídia":
-                return lab if fn.type != 0x0A else f"Travar DPI em {lab}"
-    return "Desativado" if fn.type == 0 else f"Tipo {fn.type} ({fn.p1:#x},{fn.p2:#x})"
+        for key, t, val in items:
+            if t == fn.type and val == v and grp != "media":
+                lab = sub_label(key)
+                return lab if fn.type != 0x0A else tr("desc.dpi_lock", dpi=lab)
+    return fn_label("disabled") if fn.type == 0 else tr("desc.unknown", t=fn.type, p1=f"{fn.p1:#x}", p2=f"{fn.p2:#x}")

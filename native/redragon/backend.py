@@ -19,6 +19,7 @@ import time
 from gi.repository import GLib
 
 from .flash import Flash
+from .i18n import tr
 from .protocol import DeviceError, Mouse
 
 BACKUP_DIR = os.path.expanduser("~/.local/share/redragon-m719")
@@ -183,7 +184,7 @@ class Backend:
         self.mouse = None
         self.flash = None
         self._batt_tracker.reset()
-        self._set_state("offline", msg or "Conexão com o mouse perdida.")
+        self._set_state("offline", msg or tr("wait.offline.lost"))
 
     def _read_battery(self, force_emit=False):
         raw = self.mouse.battery()
@@ -201,15 +202,15 @@ class Backend:
             if self.mouse:
                 self.mouse.close()
                 self.mouse = None
-            self._set_state("searching", "Procurando o receptor ou o mouse no cabo...")
+            self._set_state("searching", tr("wait.searching.sub"))
             m = Mouse().open()
             self.mouse, self.pid = m, m.pid
             while not m.online():     # mouse sem fio dorme: so o receptor responde
                 if self._stop:
                     return False
-                self._set_state("waking", "O mouse está dormindo ou desligado. Mexa o mouse para acordá-lo.")
+                self._set_state("waking", tr("wait.waking.sub"))
                 time.sleep(1.0)
-            self._set_state("reading", "Lendo as configurações do mouse...")
+            self._set_state("reading", tr("wait.reading.sub"))
             self.version = m.version()
             try:
                 self.cidmid = m.cid_mid()
@@ -243,7 +244,7 @@ class Backend:
             self._set_state("offline", str(e))
             return False
         except OSError as e:
-            self._set_state("offline", f"Erro de acesso ao dispositivo: {e}")
+            self._set_state("offline", tr("err.device_access", e=e))
             return False
 
     def _connect_demo(self):
@@ -278,7 +279,7 @@ class Backend:
     def _poll(self):
         if not self.mouse.online():
             if self.state != "asleep":
-                self._set_state("asleep", "O mouse foi dormir. Mexa-o para voltar a sincronizar.")
+                self._set_state("asleep", tr("banner.asleep"))
             return
         if self.state == "asleep":            # acordou: confere se algo mudou
             self._set_state("ready", "")
@@ -353,7 +354,7 @@ class Backend:
                         self.mouse.write_flash(addr, data)
                     GLib.idle_add(lambda a=addr, d=data: (flash.mark_range_saved(a, d), False)[1])
                 self._ignore_until = time.time() + 1.5
-                self._emit("saved", True, "Salvo")
+                self._emit("saved", True, tr("status.saved"))
                 GLib.idle_add(lambda: (self.notify("dirty", flash.dirty()), False)[1])
             except DeviceError as e:
                 self._emit("saved", False, str(e))

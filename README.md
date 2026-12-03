@@ -1,32 +1,92 @@
-# Redragon Invader Pro M719RGB-PRO V2 — Configurador Linux
+# Redragon Invader Pro M719RGB-PRO V2 — Linux Configurator
 
-Configurador nativo em **GTK4 + libadwaita** para o mouse sem fio **Redragon Invader Pro M719RGB-PRO V2** no Linux, desenvolvido a partir da engenharia reversa do protocolo HID proprietário.
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-red.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
+[![GTK 4 + libadwaita](https://img.shields.io/badge/UI-GTK4%20%2B%20libadwaita-4a86cf.svg)](https://gnome.pages.gitlab.gnome.org/libadwaita/)
+[![Platform: Linux](https://img.shields.io/badge/Platform-Linux-1793d1.svg)](#requirements)
+[![Languages: PT-BR / EN](https://img.shields.io/badge/Languages-PT--BR%20%7C%20EN-brightgreen.svg)](#features)
 
-## Hardware suportado
+Native **GTK4 + libadwaita** configurator for the **Redragon Invader Pro M719RGB-PRO V2** wireless gaming mouse on Linux, built from reverse engineering of the proprietary USB HID protocol (`hidraw`).
 
-| Modo | VID:PID | Interface | Suporte |
-|---|---|---|---|
-| Receptor 2.4G | `3554:F5D5` | `hidraw` (Report ID `0x08`, vendor `0xff02`) | Completo |
-| Cabo USB-C | `3554:F55E` | `hidraw` (Report ID `0x08`, vendor `0xff02`) | Completo |
-| Bluetooth | — | — | Somente uso (o mouse não expõe configuração via BT) |
+> **Português / English:** The application includes a complete **Português (Brasil)** and **English** interface with instant live switching in **Settings → System → Language** (`Ajustes → Sistema → Idioma`).
 
-## Funcionalidades
+---
 
-- **Botões (8 programáveis):** mapa interativo sobre a foto original do mouse com numeração fiel ao manual (esquerdo, direito, roda, 3 laterais, DPI+ e DPI−), suporte a funções de mouse, teclado, combinações de até 3 teclas, teclas de mídia, disparo rápido e macros.
-- **Sensor e DPI:** até 8 níveis configuráveis (100 a 16000 DPI) com cor de LED por nível, taxa de resposta (125 / 250 / 500 / 1000 Hz), modo de energia (LP / HP / Com fio), altura de corte (LOD), controle de ondulação, correção de linha, Motion Sync e luz do DPI.
-- **Macros:** até 16 macros gravados diretamente na memória interna do mouse (até 70 ações por macro, gravação de teclado + inserção de cliques e atrasos).
-- **Iluminação RGB:** 6 efeitos da barra lateral, brilho, velocidade, seletor de cor + paleta de 14 cores e economia ao mover.
-- **Sincronização e segurança:** leitura de bateria ao vivo no cabeçalho, sincronização com os botões físicos do mouse, gravação automática silenciosa apenas dos trechos alterados, backup automático da flash original na primeira conexão e exportação/importação de perfis.
+## Features
 
-## Requisitos
+- **Interactive Button Mapping (8 programmable buttons):**
+  - Clickable markers over the mouse layout following the official manual numbering (Left, Right, Wheel click, 3 side buttons, DPI+, DPI−).
+  - Supports mouse actions, keyboard shortcuts (up to 3 keys), media & browser keys, rapid fire (configurable repeat count and interval), DPI lock, polling-rate toggle, and onboard macros.
+- **Sensor & DPI Tuning:**
+  - Up to **8 DPI stages** (`100` to `16000` DPI) with individual LED color per stage and instant active-stage switching.
+  - Polling rate (`125` / `250` / `500` / `1000 Hz`), sensor power mode (`LP` / `HP` / `Wired`), Lift-Off Distance (`0.7` / `1` / `2 mm`), Ripple Control, Angle Snapping, Motion Sync, Peak Performance duration, and DPI indicator LED settings.
+- **Onboard Macros:**
+  - Up to **16 macros** stored directly in the mouse flash memory (up to 70 actions per macro).
+  - Live keyboard recording, custom/real-time delays, manual insertion of mouse clicks and delays, reordering, and deletion.
+- **RGB Lighting:**
+  - 6 side LED strip effects, brightness and speed sliders, color picker + 14-color quick palette, RGB sliders, and *turn off lighting while moving* power-saving toggle.
+- **Live Telemetry & Safe Persistence:**
+  - Real-time **battery percentage & voltage (mV)** tracking using a Li-ion discharge curve with smoothing in the header bar and Settings.
+  - Live synchronization when physical mouse buttons (e.g. DPI+ / DPI−) are pressed.
+  - Silent differential autosave (writes only modified flash ranges and verifies each write).
+  - Automatic factory backup on first connection (`~/.local/share/redragon-m719/flash-original.bin`) plus manual profile Export / Import.
+  - **2.4G Long-Range Mode**, button debounce tuning (`0–20 ms`), sleep timeout (`10 s` to `40 min`), and optional autostart on login.
+- **Full PT-BR & EN Localization:**
+  - Automatically follows your system locale on first launch and lets you switch live between **Português (Brasil)** and **English** at any time without restarting or disconnecting the mouse.
 
-- Python 3.10+
-- GTK 4 (`gtk4`) e libadwaita (`libadwaita`)
-- PyGObject (`python-gobject`) e PyCairo (`pycairo`)
+---
 
-## Instalação da regra udev
+## Supported Hardware
 
-Para acessar o mouse sem precisar de `root`:
+| Connection Mode | USB `VID:PID` | HID Interface | Support |
+| --- | --- | --- | --- |
+| **2.4G Wireless Receiver** | `3554:F5D5` | `hidraw` (Report ID `0x08`, vendor `0xff02`) | Full (including Long-Range Mode) |
+| **USB-C Cable (Wired)** | `3554:F55E` | `hidraw` (Report ID `0x08`, vendor `0xff02`) | Full |
+| **Bluetooth 5.1** | — | — | Usage only (mouse firmware does not expose configuration over BT) |
+
+---
+
+## Requirements
+
+- **Linux** with `hidraw` support
+- **Python 3.10+**
+- **GTK 4** (`gtk4`) and **libadwaita** (`libadwaita`)
+- **PyGObject** (`python-gobject`) and **PyCairo** (`pycairo`)
+
+<details>
+<summary>Install dependencies by distribution</summary>
+
+- **Arch Linux / Manjaro:**
+  ```bash
+  sudo pacman -S python python-gobject python-cairo gtk4 libadwaita
+  ```
+- **Debian / Ubuntu:**
+  ```bash
+  sudo apt install python3 python3-gi python3-cairo gir1.2-gtk-4.0 gir1.2-adw-1
+  ```
+- **Fedora:**
+  ```bash
+  sudo dnf install python3 python3-gobject python3-cairo gtk4 libadwaita
+  ```
+- **Gentoo:**
+  ```bash
+  sudo emerge dev-python/pygobject dev-python/pycairo gui-libs/gtk:4 gui-libs/libadwaita
+  ```
+
+</details>
+
+---
+
+## Installation & Setup
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/Cambrith/redragon-m719.git
+cd redragon-m719
+```
+
+### 2. Install the `udev` rule (non-root HID access)
 
 ```bash
 sudo cp udev/70-redragon-m719.rules /etc/udev/rules.d/
@@ -34,46 +94,69 @@ sudo udevadm control --reload-rules
 sudo udevadm trigger
 ```
 
-Depois, reconecte o receptor 2.4G ou o cabo USB-C.
+Unplug and reconnect the 2.4G receiver or USB-C cable afterward.
 
-## Execução
+### 3. Run the configurator
 
 ```bash
 python3 native/run.py
 ```
 
-Para testar a interface sem o mouse conectado (modo demonstração):
+### Demo mode (no mouse required)
+
+To preview and test the full interface without connecting the mouse:
 
 ```bash
 RD_DEMO=1 python3 native/run.py
 ```
 
-## Estrutura do projeto
+---
+
+## Project Structure
 
 ```text
 .
-├── native/
-│   ├── run.py                        # Ponto de entrada do app
-│   ├── br.local.RedragonM719.desktop # Atalho de menu Linux
-│   ├── redragon/
-│   │   ├── app.py                    # Janela principal e eventos
-│   │   ├── backend.py                # Thread HID, polling e sincronização
-│   │   ├── flash.py                  # Mapa e checksums da flash (6912 B)
-│   │   ├── keys.py                   # Tabelas HID, mídia e funções de botão
-│   │   ├── pages.py                  # Abas: Botões, Sensor, Macros, Luz e Ajustes
-│   │   ├── protocol.py               # Protocolo USB HID (pacotes de 17 B)
-│   │   └── widgets.py                # Tema, MousePhoto, SyncRing e componentes
-│   ├── res/                          # Recursos visuais e flash de demonstração
-│   └── tools/                        # Utilitários de inspeção HID (DPI e botões)
+├── LICENSE                            # GNU General Public License v3.0 (GPLv3)
+├── README.md                          # Project documentation
 ├── udev/
-│   └── 70-redragon-m719.rules        # Regra udev para /dev/hidraw*
-└── docs/                             # Relatórios técnicos de hardware e protocolo
+│   └── 70-redragon-m719.rules         # udev rule for non-root /dev/hidraw* access
+├── native/
+│   ├── run.py                         # Application entry point
+│   ├── br.local.RedragonM719.desktop  # Linux desktop menu entry
+│   ├── redragon/
+│   │   ├── app.py                     # Main GTK4/libadwaita window & live i18n rebuild
+│   │   ├── backend.py                 # Background HID thread, Li-ion battery tracker & sync
+│   │   ├── flash.py                   # 6912-byte onboard flash memory map & checksums
+│   │   ├── i18n.py                    # Complete PT-BR / EN localization dictionary
+│   │   ├── keys.py                    # evdev → HID tables, media keys & button descriptors
+│   │   ├── pages.py                   # Buttons, Sensor, Macros, Lighting & Settings views
+│   │   ├── protocol.py                # 17-byte USB HID packet protocol implementation
+│   │   └── widgets.py                 # Dark theme CSS, MousePhoto, SyncRing & custom widgets
+│   ├── res/                           # Visual assets and demo flash image
+│   └── tools/                         # HID inspection utilities (DPI and buttons)
+└── docs/                              # Hardware analysis, HID protocol & test reports
 ```
 
-## Segurança e aviso
+---
 
-Este é um projeto independente sem vínculo com a Redragon ou Eastern Times Technology. Comandos de atualização de firmware (`0x0D`) e reset direto de hardware não são enviados pelo aplicativo; a restauração de fábrica regrava o backup local salvo na primeira conexão (`~/.local/share/redragon-m719/flash-original.bin`).
+## Safety & Firmware Notice
 
-## Licença
+- Firmware update (`0x0D`) and raw hardware factory-reset commands are intentionally **not** sent by this application.
+- Every write to flash memory is verified by reading back the modified range.
+- The **Restore original configuration** action safely writes back the local backup automatically captured on your first connection (`~/.local/share/redragon-m719/flash-original.bin`).
 
-MIT — veja [LICENSE](LICENSE).
+---
+
+## Credits & Trademarks
+
+- **Redragon** and **Eastern Times Technology Co., Ltd.** are the manufacturers of the **Redragon Invader Pro M719RGB-PRO V2** mouse and hold all rights to their respective trademarks, brand names, and product photography.
+- This is an **independent, community-developed open-source project** and is **not affiliated with, endorsed by, or sponsored by Redragon or Eastern Times Technology Co., Ltd.**
+- Original visual assets in `native/res/` (such as product imagery and original brand icons) remain the intellectual property of **Redragon / Eastern Times Technology Co., Ltd.** and are included solely for hardware identification and user-interface reference.
+
+---
+
+## License
+
+All original source code, reverse-engineering documentation, scripts, and custom-created assets in this repository are licensed under the **GNU General Public License v3.0 (GPLv3)** — see [LICENSE](LICENSE) for the full text.
+
+Under GPLv3, anyone (including commercial entities) is free to study, use, modify, and distribute this software, provided that any distributed derivative work **remains open-source under the GPLv3**, preserves copyright notices, and makes its corresponding source code available.

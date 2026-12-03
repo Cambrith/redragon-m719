@@ -8,35 +8,47 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
 
-from . import keys, widgets as W
+from . import i18n, keys, widgets as W
 from .flash import DPIStage, KeyFn, Macro, MacroEvent, N_MACROS, Shortcut
+from .i18n import tr
 from .widgets import (action_button, combo_row, group, scale_row, set_combo, set_scale, set_spin,
                       set_switch, spin_row, switch_row)
 
 # ---- tabelas copiadas do app original (valores da flash) --------------------
 REPORT_RATES = [(125, 8), (250, 4), (500, 2), (1000, 1)]   # o manual so lista ate 1000 Hz
-LOD = [("0,7 mm", 3), ("1 mm", 1), ("2 mm", 2)]
-MODES = [("LP (baixo consumo)", 0), ("HP (alto desempenho)", 1), ("Com fio", 0x10)]
+LOD = [("lod.07", 3), ("lod.1", 1), ("lod.2", 2)]
+MODES = [("sensor.mode.lp", 0), ("sensor.mode.hp", 1), ("sensor.mode.wired", 0x10)]
 FULL_PERF = [("30 s", 3), ("1 min", 6), ("2 min", 12), ("5 min", 30), ("10 min", 60), ("15 min", 90)]
-DPI_EFFECT = [("Desligado", 0), ("Luz fixa", 1), ("Pulsando", 2)]
+DPI_EFFECT = [("dpiled.off", 0), ("dpiled.steady", 1), ("dpiled.breathing", 2)]
 POWER_TIMES = [("10 s", 1), ("30 s", 3), ("1 min", 6), ("3 min", 18), ("5 min", 30), ("10 min", 60),
                ("15 min", 90), ("20 min", 120), ("25 min", 150), ("30 min", 180), ("35 min", 210),
                ("40 min", 240)]
-LED_MODES = [("Desligado", 0), ("Arco-íris em movimento", 1), ("Cor única", 2), ("Arco-íris fixo", 3),
-             ("Neon", 4), ("Arco-íris piscando", 5), ("Colorido fixo", 6)]
+LED_MODES = [
+    ("light.mode.off", 0),
+    ("light.mode.rainbow_flow", 1),
+    ("light.mode.solid", 2),
+    ("light.mode.rainbow_static", 3),
+    ("light.mode.neon", 4),
+    ("light.mode.rainbow_flash", 5),
+    ("light.mode.colorful_static", 6),
+]
 DPI_BRIGHT = {1: 16, 2: 30, 3: 60, 4: 90, 5: 128, 6: 150, 7: 180, 8: 210, 9: 230, 10: 255}
 
-# 8 botoes fisicos: (numero do manual, indice na flash, x, y do centro sobre dev1.png, nome)
-PHYS = [
-    (1, 0, 184, 212, "Botão esquerdo"),
-    (2, 1, 94, 140, "Botão direito"),
-    (3, 2, 126, 179, "Clique da roda"),
-    (4, 5, 240, 252, "Lateral da frente (disparo rápido)"),
-    (5, 4, 296, 192, "Lateral do meio"),
-    (6, 3, 342, 173, "Lateral de trás"),
-    (7, 9, 191, 113, "DPI + (mais perto da roda)"),
-    (8, 10, 227, 89, "DPI − (mais longe da roda)"),
+# 8 botoes fisicos: (numero do manual, indice na flash, x, y do centro sobre dev1.png, chave i18n)
+PHYS_SPEC = [
+    (1, 0, 184, 212, "phys.1"),
+    (2, 1, 94, 140, "phys.2"),
+    (3, 2, 126, 179, "phys.3"),
+    (4, 5, 240, 252, "phys.4"),
+    (5, 4, 296, 192, "phys.5"),
+    (6, 3, 342, 173, "phys.6"),
+    (7, 9, 191, 113, "phys.7"),
+    (8, 10, 227, 89, "phys.8"),
 ]
+
+
+def phys_buttons():
+    return [(n, idx, cx, cy, tr(key)) for n, idx, cx, cy, key in PHYS_SPEC]
 
 
 def index_of(table, value, default=0):
@@ -128,6 +140,7 @@ class ButtonPage(Page):
         super().__init__(ctx)
         self.sel = 0                      # indice na flash do botao em edicao
         self.sub_items = []
+        self.phys = phys_buttons()
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=24)
         self.box.append(row)
 
@@ -135,7 +148,7 @@ class ButtonPage(Page):
         left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
         left.set_size_request(480, -1)
         left.set_hexpand(False)
-        self.view = W.MousePhoto(PHYS, self._select)
+        self.view = W.MousePhoto(self.phys, self._select)
         left.append(self.view)
         row.append(left)
 
@@ -143,9 +156,9 @@ class ButtonPage(Page):
         right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=20)
         right.set_hexpand(True)
         row.append(right)
-        g = group("Botões do mouse", "Numeração do manual. Mostra o que cada botão faz agora.")
+        g = group(tr("buttons.group.title"), tr("buttons.group.desc"))
         self.rows = {}
-        for n, idx, cx, cy, name in PHYS:
+        for n, idx, cx, cy, name in self.phys:
             r = Adw.ActionRow(title=name)
             r.set_activatable(True)
             num = Gtk.Label(label=str(n))
@@ -160,73 +173,78 @@ class ButtonPage(Page):
             self.rows[idx] = r
         right.append(g)
 
-        self.edit = group("Função do botão")
-        self.dd_main = combo_row("Função", [k[0] for k in keys.KEY_FUNCTIONS], self._main)
-        self.dd_sub = combo_row("Opção", ["—"], self._sub)
-        self.combo_row_ = action_button("Combinação de teclas", "Gravar…", self._record_combo, css="suggested-action")
-        self.fire_t = spin_row("Repetições", 0, 3, 1, lambda v: self._fire(), "0 = repetir enquanto segurar")
-        self.fire_i = spin_row("Intervalo", 10, 255, 1, lambda v: self._fire(), "Tempo entre repetições")
+        self.edit = group(tr("buttons.edit.title"))
+        self.dd_main = combo_row(tr("buttons.field.function"),
+                                 [keys.fn_label(k[0]) for k in keys.KEY_FUNCTIONS], self._main)
+        self.dd_sub = combo_row(tr("buttons.field.option"), ["—"], self._sub)
+        self.combo_row_ = action_button(tr("buttons.field.combo"), tr("buttons.field.record"),
+                                        self._record_combo, css="suggested-action")
+        self.fire_t = spin_row(tr("buttons.field.repeats"), 0, 3, 1, lambda v: self._fire(),
+                               tr("buttons.field.repeats_sub"))
+        self.fire_i = spin_row(tr("buttons.field.interval"), 10, 255, 1, lambda v: self._fire(),
+                               tr("buttons.field.interval_sub"))
         for w in (self.dd_main, self.dd_sub, self.combo_row_, self.fire_t, self.fire_i):
             self.edit.add(w)
         left.append(self.edit)
 
         tools = group()
-        tools.add(action_button("Restaurar botões de fábrica", "Restaurar", self._reset_keys,
-                                "Esquerdo, direito, meio, voltar e avançar voltam ao padrão"))
+        tools.add(action_button(tr("buttons.reset.title"), tr("common.restore"), self._reset_keys,
+                                tr("buttons.reset.sub")))
         right.append(tools)
 
     # ---------------------------------------------------------------- dados
     def _macros(self):
         return [self.f.macro(i) for i in range(N_MACROS)]
 
-    def _sub_list(self, lab):
-        if lab == "Macro":
-            m = [(mc.name or f"(vazio {i + 1})", 6, i) for i, mc in enumerate(self._macros()) if mc.events]
-            return m or [("(nenhum macro criado)", 6, 0)]
-        return keys.SUB_FUNCTIONS.get(lab, [])
+    def _sub_list(self, fn_id):
+        if fn_id == "macro":
+            m = [(mc.name or tr("buttons.macro.empty_slot", n=i + 1), 6, i)
+                 for i, mc in enumerate(self._macros()) if mc.events]
+            return m or [(tr("buttons.macro.none"), 6, 0)]
+        return [(keys.sub_label(k), tt, vv) for k, tt, vv in keys.SUB_FUNCTIONS.get(fn_id, [])]
 
     def refresh(self):
         macros = self._macros()
-        for n, idx, cx, cy, name in PHYS:
+        for n, idx, cx, cy, name in self.phys:
             fn, sc = self.f.key(idx), self.f.shortcut(idx)
             self.rows[idx].set_subtitle(keys.describe_key(fn, macros, sc))
             on = idx == self.sel
             (self.rows[idx].add_css_class if on else self.rows[idx].remove_css_class)("selected-key")
-        n, idx, _, _, name = next(p for p in PHYS if p[1] == self.sel)
+        n, idx, _, _, name = next(p for p in self.phys if p[1] == self.sel)
         self.view.set_selected(self.sel)
-        self.edit.set_title(f"Função do botão {n}")
+        self.edit.set_title(tr("buttons.edit.title_n", n=n))
         self.edit.set_description(name)
         self._load_key()
 
     def _classify(self, fn, sc):
-        names = [k[0] for k in keys.KEY_FUNCTIONS]
+        ids = [k[0] for k in keys.KEY_FUNCTIONS]
         v = fn.p1 | (fn.p2 << 8)
         if fn.type == 5:
             if sc.events and sc.events[0][1] == 2:
                 usage = sc.events[0][2] | (sc.events[0][3] << 8)
-                subs = keys.SUB_FUNCTIONS["Tecla de mídia"]
-                return names.index("Tecla de mídia"), next((i for i, (_, _, val) in enumerate(subs) if val == usage), 0)
-            return names.index("Combinação de teclas"), None
-        for i, (lab, t, val, sub) in enumerate(keys.KEY_FUNCTIONS):
+                subs = keys.SUB_FUNCTIONS["media"]
+                return ids.index("media"), next((i for i, (_, _, val) in enumerate(subs) if val == usage), 0)
+            return ids.index("combo"), None
+        for i, (fn_id, t, val, sub) in enumerate(keys.KEY_FUNCTIONS):
             if sub:
-                for k, (_, tt, vv) in enumerate(self._sub_list(lab)):
+                for k, (_, tt, vv) in enumerate(self._sub_list(fn_id)):
                     if tt == fn.type and (vv == fn.p1 if tt == 6 else vv == v) and fn.type != 5:
                         return i, k
             elif t == fn.type and (val == v or t in (4, 7, 0)):
                 return i, None
-        return names.index("Desativado"), None
+        return ids.index("disabled"), None
 
     def _load_key(self):
         fn, sc = self.f.key(self.sel), self.f.shortcut(self.sel)
         mi, si = self._classify(fn, sc)
-        lab = keys.KEY_FUNCTIONS[mi][0]
+        fn_id = keys.KEY_FUNCTIONS[mi][0]
         set_combo(self.dd_main, mi)
         has_sub = keys.KEY_FUNCTIONS[mi][3]
         self.dd_sub.set_visible(has_sub)
         if has_sub:
-            self.sub_items = self._sub_list(lab)
+            self.sub_items = self._sub_list(fn_id)
             set_combo(self.dd_sub, si or 0, [n for n, _, _ in self.sub_items])
-        combo, fire = lab == "Combinação de teclas", lab == "Disparo rápido"
+        combo, fire = fn_id == "combo", fn_id == "fire"
         self.combo_row_.set_visible(combo)
         if combo:
             self.combo_row_.set_subtitle(self._combo_text(sc))
@@ -239,13 +257,12 @@ class ButtonPage(Page):
     @staticmethod
     def _combo_text(sc):
         if not sc.events:
-            return "Nenhuma combinação gravada"
+            return tr("buttons.combo.none")
         parts = []
         for st, typ, a, b in sc.events:
             if st != 0:
                 continue
-            parts.append(" + ".join(n for m, n in keys.MOD_NAMES.items() if a & m) if typ == keys.EV_MODIFIER
-                         else keys.HID_NAMES.get(a, f"{a:#x}"))
+            parts.append(keys.format_mods(a) if typ == keys.EV_MODIFIER else keys.hid_name(a, f"{a:#x}"))
         return " + ".join(parts)
 
     # ---------------------------------------------------------------- acoes
@@ -268,11 +285,11 @@ class ButtonPage(Page):
     def _main(self, i):
         if self.loading:
             return
-        lab, t, val, sub = keys.KEY_FUNCTIONS[i]
+        fn_id, t, val, sub = keys.KEY_FUNCTIONS[i]
         if sub:
-            _, tt, vv = self._sub_list(lab)[0]
+            _, tt, vv = self._sub_list(fn_id)[0]
             fn = self._fn_for(tt, vv)
-        elif lab == "Disparo rápido":
+        elif fn_id == "fire":
             fn = KeyFn(4, 0, 20)
         else:
             fn = KeyFn(t, val & 0xFF, val >> 8)
@@ -306,7 +323,7 @@ class ButtonPage(Page):
             self.f.set_key(idx, fn)
         self.reload()
         self.changed()
-        self.ctx.toast("Botões 1, 2, 3, 5 e 6 voltaram ao padrão de fábrica.")
+        self.ctx.toast(tr("buttons.reset.toast"))
 
 
 # ============================================================================
@@ -320,9 +337,9 @@ class SensorPage(Page):
         self.box.append(row)
 
         # ---- coluna esquerda: DPI + Luz do DPI
-        g = group("Níveis de DPI", "Escolha um nível para editar. O botão DPI do mouse alterna entre eles.")
-        self.dd_n = combo_row("Níveis ativos", [str(i) for i in range(1, 9)], self._n_changed,
-                              "Quantos níveis o botão DPI percorre")
+        g = group(tr("sensor.dpi.title"), tr("sensor.dpi.desc"))
+        self.dd_n = combo_row(tr("sensor.dpi.active_count"), [str(i) for i in range(1, 9)],
+                              self._n_changed, tr("sensor.dpi.active_count_sub"))
         g.add(self.dd_n)
         chips = Gtk.Grid(column_spacing=8, row_spacing=8)
         chips.set_column_homogeneous(True)
@@ -340,29 +357,30 @@ class SensorPage(Page):
         crow.set_activatable(False)
         crow.set_child(chips)
         g.add(crow)
-        self.sc_dpi = scale_row("DPI do nível selecionado", 100, 16000, 100, self._dpi, "De 100 a 16000 DPI", width=190)
+        self.sc_dpi = scale_row(tr("sensor.dpi.selected"), 100, 16000, 100, self._dpi,
+                                tr("sensor.dpi.range"), width=190)
         g.add(self.sc_dpi)
-        self.color_row = Adw.ActionRow(title="Cor do nível", subtitle="Cor do LED quando este nível está ativo")
+        self.color_row = Adw.ActionRow(title=tr("sensor.dpi.color"), subtitle=tr("sensor.dpi.color_sub"))
         self.color_btn = Gtk.ColorDialogButton(dialog=Gtk.ColorDialog())
         self.color_btn.set_valign(Gtk.Align.CENTER)
         self.color_btn.connect("notify::rgba", self._color)
         self.color_row.add_suffix(self.color_btn)
         g.add(self.color_row)
-        g.add(action_button("Usar este nível agora", "Usar agora", self._use_now,
-                            "Define este nível como o DPI atual do mouse", css="suggested-action"))
+        g.add(action_button(tr("sensor.dpi.use_now"), tr("sensor.dpi.use_now_btn"), self._use_now,
+                            tr("sensor.dpi.use_now_sub"), css="suggested-action"))
         left.append(g)
 
-        g4 = group("Luz do DPI", "O LED que pisca quando você troca de nível.")
-        self.dd_eff = combo_row("Efeito", [m[0] for m in DPI_EFFECT], self._effect)
-        self.sc_speed = scale_row("Velocidade", 1, 5, 1, self._dpi_speed, width=190)
-        self.sc_bright = scale_row("Brilho", 1, 10, 1, self._dpi_bright, width=190)
+        g4 = group(tr("sensor.dpiled.title"), tr("sensor.dpiled.desc"))
+        self.dd_eff = combo_row(tr("sensor.dpiled.effect"), [tr(m[0]) for m in DPI_EFFECT], self._effect)
+        self.sc_speed = scale_row(tr("sensor.dpiled.speed"), 1, 5, 1, self._dpi_speed, width=190)
+        self.sc_bright = scale_row(tr("sensor.dpiled.bright"), 1, 10, 1, self._dpi_bright, width=190)
         for w in (self.dd_eff, self.sc_speed, self.sc_bright):
             g4.add(w)
         left.append(g4)
 
         # ---- coluna direita: Taxa de resposta + Sensor
-        g2 = group("Taxa de resposta")
-        r = Adw.ActionRow(title="Frequência", subtitle="Também troca pelos botões 3 + 5 do mouse.")
+        g2 = group(tr("sensor.rate.title"))
+        r = Adw.ActionRow(title=tr("sensor.rate.freq"), subtitle=tr("sensor.rate.freq_sub"))
         seg = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         seg.add_css_class("linked")
         seg.set_valign(Gtk.Align.CENTER)
@@ -378,19 +396,17 @@ class SensorPage(Page):
         g2.add(r)
         right.append(g2)
 
-        g3 = group("Sensor")
-        self.dd_mode = combo_row("Modo do sensor", [m[0] for m in MODES], self._mode)
-        self.dd_lod = combo_row("Altura de corte (LOD)", [m[0] for m in LOD], self._lod,
-                                "Distância em que o sensor para de rastrear ao levantar o mouse")
-        self.sw_ripple = switch_row("Controle de ondulação", lambda v: self._bool("ripple_control", v),
-                                    "Suaviza o rastreio em altos DPI")
-        self.sw_fix = switch_row("Correção de linha", lambda v: self._bool("linear_correction", v),
-                                 "Alinha traços quase retos (angle snapping)")
-        self.sw_sync = switch_row("Motion Sync", lambda v: self._bool("motion_sync", v),
-                                  "Sincroniza o sensor com a taxa de resposta")
-        self.sw_full = switch_row("Desempenho máximo", self._full_sw,
-                                  "Mantém o sensor no máximo por um tempo depois de mover")
-        self.dd_full = combo_row("Duração do desempenho máximo", [m[0] for m in FULL_PERF], self._full)
+        g3 = group(tr("sensor.group.title"))
+        self.dd_mode = combo_row(tr("sensor.mode"), [tr(m[0]) for m in MODES], self._mode)
+        self.dd_lod = combo_row(tr("sensor.lod"), [tr(m[0]) for m in LOD], self._lod, tr("sensor.lod_sub"))
+        self.sw_ripple = switch_row(tr("sensor.ripple"), lambda v: self._bool("ripple_control", v),
+                                    tr("sensor.ripple_sub"))
+        self.sw_fix = switch_row(tr("sensor.linear"), lambda v: self._bool("linear_correction", v),
+                                 tr("sensor.linear_sub"))
+        self.sw_sync = switch_row(tr("sensor.sync"), lambda v: self._bool("motion_sync", v),
+                                  tr("sensor.sync_sub"))
+        self.sw_full = switch_row(tr("sensor.full"), self._full_sw, tr("sensor.full_sub"))
+        self.dd_full = combo_row(tr("sensor.full_dur"), [m[0] for m in FULL_PERF], self._full)
         for w in (self.dd_mode, self.dd_lod, self.sw_ripple, self.sw_fix, self.sw_sync, self.sw_full, self.dd_full):
             g3.add(w)
         right.append(g3)
@@ -548,7 +564,7 @@ class MacroPage(Page):
             c.append(lb)
             return c
 
-        c1 = column("Macros", 300)
+        c1 = column(tr("macro.col.macros"), 300)
         self.lst_macros = Gtk.ListBox()
         self.lst_macros.add_css_class("boxed-list")
         self.lst_macros.set_selection_mode(Gtk.SelectionMode.SINGLE)
@@ -559,17 +575,17 @@ class MacroPage(Page):
         sw.set_vexpand(True)
         c1.append(sw)
         bar = Gtk.Box(spacing=8)
-        b = Gtk.Button(label="Novo macro")
+        b = Gtk.Button(label=tr("macro.btn.new"))
         b.add_css_class("suggested-action")
         b.connect("clicked", lambda *_: self._new())
-        d = Gtk.Button(label="Excluir")
+        d = Gtk.Button(label=tr("common.delete"))
         d.connect("clicked", lambda *_: self._delete_macro())
         bar.append(b)
         bar.append(d)
         c1.append(bar)
         cols.append(c1)
 
-        c2 = column("Ações do macro", 320)
+        c2 = column(tr("macro.col.actions"), 320)
         self.lst_events = Gtk.ListBox()
         self.lst_events.add_css_class("boxed-list")
         self.lst_events.set_selection_mode(Gtk.SelectionMode.SINGLE)
@@ -579,7 +595,8 @@ class MacroPage(Page):
         sw2.set_vexpand(True)
         c2.append(sw2)
         bar2 = Gtk.Box(spacing=8)
-        for text, fn in (("↑", lambda: self._move(-1)), ("↓", lambda: self._move(1)), ("Excluir ação", self._delete_event)):
+        for text, fn in (("↑", lambda: self._move(-1)), ("↓", lambda: self._move(1)),
+                         (tr("macro.btn.del_action"), self._delete_event)):
             bb = Gtk.Button(label=text)
             bb.connect("clicked", lambda *_, fn=fn: fn())
             bar2.append(bb)
@@ -588,23 +605,25 @@ class MacroPage(Page):
 
         c3 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
         c3.set_hexpand(True)
-        g = group("Gravação")
-        self.rec_row = action_button("Gravar teclas", "● Iniciar gravação", self._toggle_rec,
-                                     "Pressione as teclas nesta janela", css="suggested-action")
-        self.name = Adw.EntryRow(title="Nome do macro")
+        g = group(tr("macro.group.rec"))
+        self.rec_row = action_button(tr("macro.rec.title"), tr("macro.rec.start"), self._toggle_rec,
+                                     tr("macro.rec.sub"), css="suggested-action")
+        self.name = Adw.EntryRow(title=tr("macro.name"))
         self.name.connect("changed", lambda e: self._rename(e.get_text()))
-        self.delay = spin_row("Atraso entre ações (ms)", 0, 2000, 10, None, "0 usa o tempo real da gravação")
+        self.delay = spin_row(tr("macro.delay"), 0, 2000, 10, None, tr("macro.delay_sub"))
         self.delay.set_value(50)
         for w in (self.rec_row, self.name, self.delay):
             g.add(w)
         c3.append(g)
-        g2 = group("Inserir ação")
-        self.dd_ins = combo_row("Ação", ["Atraso", "Botão esquerdo", "Botão direito", "Botão do meio", "Avançar",
-                                         "Voltar"])
+        g2 = group(tr("macro.group.insert"))
+        self.dd_ins = combo_row(tr("macro.insert.action"), [
+            tr("macro.ins.delay"), tr("fn.left"), tr("fn.right"),
+            tr("fn.middle"), tr("fn.forward"), tr("fn.back"),
+        ])
         g2.add(self.dd_ins)
-        g2.add(action_button("Adicionar à lista", "Inserir", self._insert))
+        g2.add(action_button(tr("macro.insert.add"), tr("common.insert"), self._insert))
         c3.append(g2)
-        sv = Gtk.Button(label="Salvar macro no mouse")
+        sv = Gtk.Button(label=tr("macro.btn.save"))
         sv.add_css_class("suggested-action")
         sv.add_css_class("pill")
         sv.connect("clicked", lambda *_: self._save())
@@ -620,7 +639,10 @@ class MacroPage(Page):
         while (r := self.lst_macros.get_first_child()):
             self.lst_macros.remove(r)
         for i, m in enumerate(self.macros):
-            row = Adw.ActionRow(title=m.name or "(vazio)", subtitle=f"{len(m.events)} ações" if m.events else "Slot livre")
+            row = Adw.ActionRow(
+                title=m.name or tr("macro.empty"),
+                subtitle=tr("macro.actions_count", n=len(m.events)) if m.events else tr("macro.free_slot"),
+            )
             num = Gtk.Label(label=str(i + 1))
             num.add_css_class("dim")
             num.set_width_chars(2)
@@ -655,9 +677,9 @@ class MacroPage(Page):
                 self.macros[i] = Macro(f"Macro {i + 1}", [])
                 self._fill_macros()
                 self._select_row(i)
-                self.ctx.toast("Clique em “Iniciar gravação”, digite as teclas e depois em “Salvar macro”.")
+                self.ctx.toast(tr("macro.toast.new"))
                 return
-        self.ctx.toast("Todos os 16 macros estão em uso.")
+        self.ctx.toast(tr("macro.toast.full"))
 
     def _rename(self, text):
         if not getattr(self, "_block", False):
@@ -700,15 +722,15 @@ class MacroPage(Page):
         m = self.macros[self.sel]
         m.name = self.name.get_text().strip()[:29] or f"Macro {self.sel + 1}"
         if len(m.events) < 2:
-            self.ctx.toast("O macro precisa de pelo menos 2 ações.")
+            self.ctx.toast(tr("macro.toast.min"))
             return
         if len(m.events) > 70:
-            self.ctx.toast("O macro pode ter no máximo 70 ações.")
+            self.ctx.toast(tr("macro.toast.max"))
             return
         self.f.set_macro(self.sel, m)
         self.changed()
         self.reload()
-        self.ctx.toast("Macro guardado.")
+        self.ctx.toast(tr("macro.toast.saved"))
 
     def _toggle_rec(self):
         if self.rec:
@@ -717,14 +739,14 @@ class MacroPage(Page):
         self.macros[self.sel].events = []
         self._fill_events(self.macros[self.sel])
         self.rec, self.last_t = True, None
-        self.rec_row.button.set_label("■ Parar gravação")
+        self.rec_row.button.set_label(tr("macro.rec.stop"))
         self.rec_row.button.remove_css_class("suggested-action")
         self.rec_row.button.add_css_class("destructive-action")
         self.ctx.set_key_capture(self.on_key)
 
     def stop_rec(self):
         self.rec = False
-        self.rec_row.button.set_label("● Iniciar gravação")
+        self.rec_row.button.set_label(tr("macro.rec.start"))
         self.rec_row.button.remove_css_class("destructive-action")
         self.rec_row.button.add_css_class("suggested-action")
         self.ctx.set_key_capture(None)
@@ -759,22 +781,21 @@ class LightPage(Page):
         row, left, right = two_columns()
         self.box.append(row)
 
-        g = group("Barra de LED", "Iluminação RGB lateral do mouse. Também troca pelos botões 3 + 6.")
-        self.dd_mode = combo_row("Efeito", [m[0] for m in LED_MODES], self._mode)
-        self.sc_bright = scale_row("Brilho", 0, 9, 1, lambda v: self._save_bar(), width=190)
-        self.sc_speed = scale_row("Velocidade", 0, 9, 1, lambda v: self._save_bar(), width=190)
+        g = group(tr("light.bar.title"), tr("light.bar.desc"))
+        self.dd_mode = combo_row(tr("sensor.dpiled.effect"), [tr(m[0]) for m in LED_MODES], self._mode)
+        self.sc_bright = scale_row(tr("sensor.dpiled.bright"), 0, 9, 1, lambda v: self._save_bar(), width=190)
+        self.sc_speed = scale_row(tr("sensor.dpiled.speed"), 0, 9, 1, lambda v: self._save_bar(), width=190)
         for w in (self.dd_mode, self.sc_bright, self.sc_speed):
             g.add(w)
         left.append(g)
 
-        g3 = group("Economia de luz", "O tempo até o mouse apagar a luz e dormir fica em Ajustes > Energia.")
-        self.sw_move = switch_row("Apagar a luz ao mover o mouse", self._move,
-                                  "A luz some enquanto o mouse está em movimento")
+        g3 = group(tr("light.save.title"), tr("light.save.desc"))
+        self.sw_move = switch_row(tr("light.save.move"), self._move, tr("light.save.move_sub"))
         g3.add(self.sw_move)
         left.append(g3)
 
-        g2 = group("Cor", "Vale para os efeitos de cor única e semelhantes.")
-        r = Adw.ActionRow(title="Cor escolhida")
+        g2 = group(tr("light.color.title"), tr("light.color.desc"))
+        r = Adw.ActionRow(title=tr("light.color.selected"))
         self.swatch = W.Swatch(44, 28)
         self.cbtn = Gtk.ColorDialogButton(dialog=Gtk.ColorDialog())
         self.cbtn.set_valign(Gtk.Align.CENTER)
@@ -805,7 +826,7 @@ class LightPage(Page):
         pr.set_child(fb)
         g2.add(pr)
         self.rgb = {}
-        for name, label in (("R", "Vermelho"), ("G", "Verde"), ("B", "Azul")):
+        for name, label in (("R", tr("light.color.r")), ("G", tr("light.color.g")), ("B", tr("light.color.b"))):
             sr = scale_row(label, 0, 255, 1, lambda v, n=name: self._rgb(n, v), width=190)
             self.rgb[name] = sr
             g2.add(sr)
@@ -884,34 +905,31 @@ class SettingPage(Page):
         self.box.append(row)
 
         # ---- coluna esquerda: comportamento do hardware
-        g = group("Botões")
-        self.dd_deb = combo_row("Tempo de debounce", [f"{v} ms" for v in range(21)], self._deb,
-                                "Reduzir demais pode causar clique duplo. Se acontecer, aumente até parar.")
+        g = group(tr("set.buttons.title"))
+        self.dd_deb = combo_row(tr("set.debounce"), [f"{v} ms" for v in range(21)], self._deb,
+                                tr("set.debounce_sub"))
         g.add(self.dd_deb)
         left.append(g)
 
-        ge = group("Energia", "O mouse apaga a luz e dorme depois de ficar parado. De fábrica são 3 minutos.")
-        self.sw_awake = switch_row("Manter o mouse acordado por mais tempo", self._awake,
-                                   "Usa o tempo máximo (40 min). Gasta mais bateria.")
-        self.dd_sleep = combo_row("Tempo até dormir", [m[0] for m in POWER_TIMES], self._sleep,
-                                  "Tempo parado até apagar a luz e entrar em repouso")
+        ge = group(tr("set.power.title"), tr("set.power.desc"))
+        self.sw_awake = switch_row(tr("set.power.awake"), self._awake, tr("set.power.awake_sub"))
+        self.dd_sleep = combo_row(tr("set.power.sleep"), [m[0] for m in POWER_TIMES], self._sleep,
+                                  tr("set.power.sleep_sub"))
         ge.add(self.sw_awake)
         ge.add(self.dd_sleep)
         left.append(ge)
 
-        g2 = group("Conexão sem fio")
-        self.sw_long = switch_row("Modo de longo alcance", self._long,
-                                  "Aumenta a distância e a resistência a interferência, mas gasta mais bateria. "
-                                  "Só funciona pelo receptor 2.4G.")
+        g2 = group(tr("set.wireless.title"))
+        self.sw_long = switch_row(tr("set.wireless.long_range"), self._long, tr("set.wireless.long_range_sub"))
         g2.add(self.sw_long)
         left.append(g2)
 
         # ---- coluna direita: dispositivo, sistema e backup
-        g3 = group("Dispositivo")
-        self.r_conn = Adw.ActionRow(title="Conexão")
-        self.r_fw = Adw.ActionRow(title="Firmware")
-        self.r_id = Adw.ActionRow(title="Identificação")
-        self.r_batt = Adw.ActionRow(title="Bateria")
+        g3 = group(tr("set.device.title"))
+        self.r_conn = Adw.ActionRow(title=tr("set.device.conn"))
+        self.r_fw = Adw.ActionRow(title=tr("set.device.fw"))
+        self.r_id = Adw.ActionRow(title=tr("set.device.id"))
+        self.r_batt = Adw.ActionRow(title=tr("set.device.batt"))
         self.bar = Gtk.LevelBar.new_for_interval(0, 100)
         self.bar.set_min_value(0)
         self.bar.set_max_value(100)
@@ -922,19 +940,22 @@ class SettingPage(Page):
             g3.add(r)
         right.append(g3)
 
-        g4 = group("Sistema")
-        self.sw_auto = switch_row("Iniciar com o sistema", self._autostart,
-                                  "Abre este configurador ao entrar na sessão")
+        g4 = group(tr("set.sys.title"))
+        self.dd_lang = combo_row(tr("set.sys.lang"), [label for _, label in i18n.LANGUAGES],
+                                 self._lang, tr("set.sys.lang_sub"))
+        cur_lang_idx = next((i for i, (code, _) in enumerate(i18n.LANGUAGES) if code == i18n.get_lang()), 0)
+        set_combo(self.dd_lang, cur_lang_idx)
+        g4.add(self.dd_lang)
+        self.sw_auto = switch_row(tr("set.sys.autostart"), self._autostart, tr("set.sys.autostart_sub"))
         g4.add(self.sw_auto)
-        g4.add(action_button("Configurações de mouse do Plasma", "Abrir", self._kde,
-                             "Velocidade do ponteiro, aceleração e botões do sistema"))
+        g4.add(action_button(tr("set.sys.kde"), tr("common.open"), self._kde, tr("set.sys.kde_sub")))
         right.append(g4)
 
-        g5 = group("Configuração")
-        g5.add(action_button("Exportar configuração", "Exportar…", self._export, "Salva um arquivo de backup"))
-        g5.add(action_button("Importar configuração", "Importar…", self._import, "Carrega um arquivo de backup"))
-        g5.add(action_button("Restaurar configuração original", "Restaurar", ctx.confirm_reset,
-                             "Grava no mouse a configuração salva na primeira conexão", css="destructive-action"))
+        g5 = group(tr("set.cfg.title"))
+        g5.add(action_button(tr("set.cfg.export"), tr("common.export"), self._export, tr("set.cfg.export_sub")))
+        g5.add(action_button(tr("set.cfg.import"), tr("common.import"), self._import, tr("set.cfg.import_sub")))
+        g5.add(action_button(tr("set.cfg.reset"), tr("common.restore"), ctx.confirm_reset,
+                             tr("set.cfg.reset_sub"), css="destructive-action"))
         right.append(g5)
         self.sw_auto_state()
 
@@ -945,7 +966,8 @@ class SettingPage(Page):
         idx = index_of(POWER_TIMES, v, -1)
         if idx < 0:                       # valor fora da lista (ex.: 2 min 30 s): mostra o atual
             secs = v * 10
-            label = f"{secs // 60} min {secs % 60} s (atual)" if secs % 60 else f"{secs // 60} min (atual)"
+            label = (tr("set.power.custom_ms", m=secs // 60, s=secs % 60)
+                     if secs % 60 else tr("set.power.custom_m", m=secs // 60))
             pos = next((i for i, m in enumerate(POWER_TIMES) if m[1] > v), len(POWER_TIMES))
             items.insert(pos, label)
             self._sleep_vals = [m[1] for m in POWER_TIMES]
@@ -960,14 +982,20 @@ class SettingPage(Page):
 
     def refresh_info(self):
         b = self.ctx.backend
-        self.r_conn.set_subtitle("Cabo USB-C (mouse direto)" if b.pid == 0xF55E else "Receptor 2.4G"
-                                 if b.pid else "—")
+        self.r_conn.set_subtitle(
+            tr("set.device.usb") if b.pid == 0xF55E else tr("set.device.dongle") if b.pid else "—"
+        )
         self.r_fw.set_subtitle(f"{b.version[0]}.{b.version[1]:02d}" if b.version else "—")
-        self.r_id.set_subtitle(f"USB 3554:{b.pid:04X}" + (f"  ·  CID {b.cidmid[0]}  MID {b.cidmid[1]}  tipo {b.cidmid[2]}"
-                                                           if b.cidmid else "") if b.pid else "—")
+        self.r_id.set_subtitle(
+            f"USB 3554:{b.pid:04X}"
+            + (f"  ·  CID {b.cidmid[0]}  MID {b.cidmid[1]}  {tr('set.device.type')} {b.cidmid[2]}"
+               if b.cidmid else "")
+            if b.pid else "—"
+        )
         if b.battery:
             pct, chg, mv = b.battery
-            self.r_batt.set_subtitle(f"{pct}%  ·  {mv / 1000:.2f} V" + ("  ·  carregando" if chg else ""))
+            sub = f"{pct}%  ·  {mv / 1000:.2f} V" + (tr("batt.charging_suffix") if chg else "")
+            self.r_batt.set_subtitle(sub)
             self.bar.set_value(pct)
             for c in ("batt-ok", "batt-warn", "batt-bad"):
                 self.bar.remove_css_class(c)
@@ -979,6 +1007,12 @@ class SettingPage(Page):
 
     def sw_auto_state(self):
         set_switch(self.sw_auto, os.path.exists(AUTOSTART))
+
+    def _lang(self, i):
+        if self.loading or i >= len(i18n.LANGUAGES):
+            return
+        code = i18n.LANGUAGES[i][0]
+        GLib.idle_add(lambda: (self.ctx.set_language(code), False)[1])
 
     def _deb(self, i):
         if self.loading:
@@ -1009,7 +1043,7 @@ class SettingPage(Page):
 
     def _long(self, v):
         self.ctx.backend.set_long_range(v)
-        self.ctx.toast("Modo de longo alcance " + ("ligado." if v else "desligado."))
+        self.ctx.toast(tr("set.wireless.toast_on" if v else "set.wireless.toast_off"))
 
     def _autostart(self, v):
         try:
@@ -1022,12 +1056,12 @@ class SettingPage(Page):
                     with open(AUTOSTART, "w", encoding="utf-8") as fh:
                         fh.write(txt.replace("StartupNotify=true", "StartupNotify=false"))
                 else:
-                    self.ctx.toast("Instale o atalho do menu primeiro.")
+                    self.ctx.toast(tr("set.sys.autostart_missing"))
                     self.sw_auto_state()
             elif os.path.exists(AUTOSTART):
                 os.remove(AUTOSTART)
         except OSError as e:
-            self.ctx.toast(f"Erro: {e}")
+            self.ctx.toast(tr("err.generic", e=e))
             self.sw_auto_state()
 
     def _kde(self):
@@ -1037,23 +1071,23 @@ class SettingPage(Page):
                 return
             except OSError:
                 continue
-        self.ctx.toast("Não achei as configurações de mouse do Plasma.")
+        self.ctx.toast(tr("set.sys.kde_missing"))
 
     def _export(self):
-        self.ctx.save_file("Exportar configuração", "invader-pro-config.bin", self._write_export)
+        self.ctx.save_file(tr("set.cfg.export"), "invader-pro-config.bin", self._write_export)
 
     def _write_export(self, path):
         with open(path, "wb") as fh:
             fh.write(bytes(self.f.raw))
-        self.ctx.toast("Configuração exportada.")
+        self.ctx.toast(tr("set.cfg.export_toast"))
 
     def _import(self):
-        self.ctx.open_file("Importar configuração", self._read_import)
+        self.ctx.open_file(tr("set.cfg.import"), self._read_import)
 
     def _read_import(self, path):
         data = open(path, "rb").read()
         if len(data) != len(self.f.raw):
-            self.ctx.toast("Arquivo inválido: o tamanho não confere com a configuração.")
+            self.ctx.toast(tr("set.cfg.import_invalid"))
             return
         self.f.raw[:] = data
         self.ctx.refresh_all()
