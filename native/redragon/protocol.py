@@ -336,7 +336,8 @@ class Mouse:
 
     def xfer(self, packet, timeout=1.0, retries=4):
         """Envia 1 pacote e devolve a resposta (17 bytes, ID 8) do mesmo cmd."""
-        check_addr = packet[1] in (CMD["READ_FLASH"], CMD["WRITE_FLASH"])
+        is_read = packet[1] == CMD["READ_FLASH"]
+        is_write = packet[1] == CMD["WRITE_FLASH"]
         with self.lock:
             if self._transport is None:
                 raise OSError("Device closed")
@@ -354,7 +355,9 @@ class Mouse:
                         if self._note(d) and packet[1] != 0x0A:
                             continue
                         if len(d) >= 17 and d[0] == REPORT_ID and d[1] == packet[1] and d[16] == checksum(d):
-                            if check_addr and d[3:6] != packet[3:6]:
+                            if is_read and d[3:6] != packet[3:6]:
+                                continue
+                            if is_write and d[:17] != packet[:17]:
                                 continue
                             time.sleep(0.008)  # intervalo de segurança usado pelo app original
                             return d
@@ -397,14 +400,20 @@ class Mouse:
     def write_flash(self, addr, data):
         """Grava `data` na flash em blocos de até 10 bytes (cmd 7) e verifica."""
         data = bytes(data)
-        pos = 0
-        while pos < len(data):
-            part = data[pos:pos + CHUNK]
-            self.xfer(make_packet(CMD["WRITE_FLASH"], addr + pos, len(part), part))
-            pos += len(part)
-        back = self.read_flash(addr, len(data))
-        if back != data:
-            raise DeviceError(tr("err.verify_failed", addr=f"{addr:#06x}"))
+        if not data:
+            return
+        for attempt in range(3):
+            pos = 0
+            while pos < len(data):
+                part = data[pos:pos + CHUNK]
+                self.xfer(make_packet(CMD["WRITE_FLASH"], addr + pos, len(part), part))
+                pos += len(part)
+            back = self.read_flash(addr, len(data))
+            if back == data:
+                return
+            if attempt < 2:
+                time.sleep(0.03)
+        raise DeviceError(tr("err.verify_failed", addr=f"{addr:#06x}"))
 
     def battery(self, timeout=1.0, retries=4):
         """-> (porcentagem, carregando, milivolts)"""

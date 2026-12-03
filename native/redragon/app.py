@@ -184,7 +184,7 @@ class TabBar(Gtk.Box):
             b.add_css_class("flat")
             box = Gtk.Box(spacing=8)
             img = Gtk.Image.new_from_paintable(W.tex(f"icons/{icon}.png"))
-            img.set_pixel_size(20)
+            img.set_pixel_size(22)
             lbl = Gtk.Label(label=tr(tr_key))
             box.append(img)
             box.append(lbl)
@@ -206,7 +206,7 @@ class TabBar(Gtk.Box):
     def set_compact(self, compact):
         self.set_spacing(2 if compact else 4)
         for b in self.btns:
-            b._img.set_pixel_size(18 if compact else 20)
+            b._img.set_pixel_size(19 if compact else 22)
 
     def _toggled(self, b, i):
         b._img.set_from_paintable(W.tex(f"icons/{b._icon}{'_red' if b.get_active() else ''}.png"))

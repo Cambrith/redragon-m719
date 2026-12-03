@@ -195,15 +195,24 @@ class Flash:
 
     def set_shortcut(self, i, sc):
         o = OFF_SHORTCUT + 0x20 * i
-        self.raw[o:o + 0x20] = b"\xff" * 0x20
         n = len(sc.events)
         if not 2 <= n <= 6:
+            # Firmware ignora pacotes WRITE_FLASH só de 0xFF; para apagar um atalho já
+            # gravado no mouse gravamos contagem=0 + checksum=0x55 (como no app original).
+            if self.original[o:o + 0x20] == b"\xff" * 0x20:
+                self.raw[o:o + 0x20] = b"\xff" * 0x20
+            else:
+                self.raw[o] = 0x00
+                self.raw[o + 1] = 0x55
+                self.raw[o + 2:o + 0x20] = self.original[o + 2:o + 0x20]
             return
         body = bytearray([n])
         for e in sc.events:
             body += self._encode_entry(*e)
+        end = len(body) + 1
         self.raw[o:o + len(body)] = body
         self.raw[o + len(body)] = chk1(body)
+        self.raw[o + end:o + 0x20] = self.original[o + end:o + 0x20]
 
     # --- macros --------------------------------------------------------------
     def macro(self, i):
@@ -225,12 +234,20 @@ class Flash:
 
     def set_macro(self, i, m):
         o = OFF_MACRO + 0x180 * i
-        self.raw[o:o + 0x180] = b"\xff" * 0x180
         n = len(m.events)
         name = m.name.encode("cp1252", "replace")[:0x1D]
         if not (2 <= n <= 0x46) or not name:
+            # Firmware ignora gravação all-0xFF; apagar via cabeçalho zerado + chk 0x55
+            # mantém slots virgens em 0xFF e garante apagamento real nos ocupados.
+            if self.original[o:o + 0x180] == b"\xff" * 0x180:
+                self.raw[o:o + 0x180] = b"\xff" * 0x180
+            else:
+                self.raw[o:o + 0x20] = bytes(0x20)
+                self.raw[o + 0x20] = 0x55
+                self.raw[o + 0x21:o + 0x180] = self.original[o + 0x21:o + 0x180]
             return
         self.raw[o] = len(name)
+        self.raw[o + 1:o + 0x1F] = b"\xff" * 0x1E
         self.raw[o + 1:o + 1 + len(name)] = name
         self.raw[o + 0x1F] = n
         for k, e in enumerate(m.events):
@@ -240,20 +257,41 @@ class Flash:
                 (e.delay >> 8) & 0xFF, e.delay & 0xFF))
         end = o + 0x20 + 5 * n
         self.raw[end] = chk1(self.raw[o + 0x1F:end])
+        self.raw[end + 1:o + 0x180] = self.original[end + 1:o + 0x180]
 
     # --- diferencas ------------------------------------------------------------
     def changed_ranges(self):
-        """Faixas (addr, bytes) que diferem da flash lida do aparelho."""
+        """Faixas (addr, bytes) que diferem da flash lida do aparelho.
+
+        Atalhos (0x100 + 0x20*i) e macros (0x300 + 0x180*i) sempre são gravados
+        a partir do início do slot para que o MCU apague e regrave o bloco inteiro.
+        """
         out, i = [], 0
-        while i < FLASH_SIZE:
+        # 1. Cabeçalho/botões/sensores/LED (0x000 .. 0x0FF)
+        while i < OFF_SHORTCUT:
             if self.raw[i] != self.original[i]:
                 j = i
-                while j < FLASH_SIZE and self.raw[j] != self.original[j]:
+                while j < OFF_SHORTCUT and self.raw[j] != self.original[j]:
                     j += 1
                 out.append((i, bytes(self.raw[i:j])))
                 i = j
             else:
                 i += 1
+        # 2. Slots de atalho (0x100 + 0x20*s)
+        for s in range(N_KEYS):
+            o = OFF_SHORTCUT + 0x20 * s
+            end = o + 0x20
+            if self.raw[o:end] != bytearray(self.original[o:end]):
+                last = max(k for k in range(0x20) if self.raw[o + k] != self.original[o + k])
+                out.append((o, bytes(self.raw[o:o + last + 1])))
+        # 3. Slots de macro (0x300 + 0x180*s)
+        for s in range(N_MACROS):
+            o = OFF_MACRO + 0x180 * s
+            end = min(FLASH_SIZE, o + 0x180)
+            sz = end - o
+            if self.raw[o:end] != bytearray(self.original[o:end]):
+                last = max(k for k in range(sz) if self.raw[o + k] != self.original[o + k])
+                out.append((o, bytes(self.raw[o:o + last + 1])))
         return out
 
     def mark_saved(self):
