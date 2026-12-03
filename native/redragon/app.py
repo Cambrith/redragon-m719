@@ -447,6 +447,9 @@ class App(Adw.Application):
         super().__init__(application_id="br.local.RedragonM719", flags=Gio.ApplicationFlags.FLAGS_NONE)
 
     def do_activate(self):
+        disp = Gdk.Display.get_default()
+        if disp is not None:
+            Gtk.IconTheme.get_for_display(disp).add_search_path(os.path.join(W.RES, "icons"))
         Gtk.Window.set_default_icon_name("br.local.RedragonM719")
         W.install_theme()
         win = self.props.active_window or MainWindow(self)

@@ -92,7 +92,12 @@
    ```
    Unplug and reconnect the 2.4G receiver or USB-C cable afterward.
 
-2. Launch the configurator:
+2. *(Optional)* Install the desktop menu entry and multi-resolution app icons for your desktop environment (KDE Plasma, GNOME, XFCE, Cinnamon, MATE, LXQt, etc.):
+   ```bash
+   bash scripts/install-linux.sh
+   ```
+
+3. Launch the configurator:
    ```bash
    python3 native/run.py
    ```
@@ -127,7 +132,12 @@
    cd redragon-m719
    bash scripts/setup-macos.sh
    ```
-2. Launch the configurator:
+2. *(Optional)* Install the desktop menu entry and multi-resolution app icons for your desktop environment (KDE Plasma, GNOME, XFCE, Cinnamon, MATE, LXQt, etc.):
+   ```bash
+   bash scripts/install-linux.sh
+   ```
+
+3. Launch the configurator:
    ```bash
    python3 native/run.py
    ```
@@ -159,6 +169,7 @@ To preview and test the complete UI on Linux, macOS, or Windows without hardware
 ├── README.md                          # Project documentation
 ├── requirements.txt                   # Cross-platform Python dependency (hidapi on Windows/macOS)
 ├── scripts/
+│   ├── install-linux.sh               # Install desktop launcher & icons for all Linux DEs
 │   ├── run-windows.bat                # Windowless Windows launcher (MSYS2 UCRT64 / pythonw)
 │   ├── setup-macos.sh                 # Homebrew + hidapi installer for macOS
 │   └── setup-windows-msys2.sh         # MSYS2 UCRT64 dependency installer for Windows
