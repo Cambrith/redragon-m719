@@ -129,7 +129,8 @@ STRINGS = {
     "color.title": {"pt": "Selecionar cor", "en": "Select color"},
     "color.hex": {"pt": "HEX", "en": "HEX"},
     "color.alpha": {"pt": "A (%)", "en": "A (%)"},
-    "color.rgba_copied": {"pt": "Copiado!", "en": "Copied!"},
+    "color.copy_hex": {"pt": "HEX", "en": "HEX"},
+    "color.copy_rgba": {"pt": "RGBA", "en": "RGBA"},
     "color.quick": {"pt": "CORES RÁPIDAS", "en": "QUICK COLORS"},
 
     # ---- Buttons page & MousePhoto (official Redragon manual naming)

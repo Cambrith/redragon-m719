@@ -191,7 +191,7 @@ class ButtonPage(Page):
             self.rows[idx] = r
         right.append(g)
 
-        self.edit = group(tr("buttons.edit.title"))
+        self.edit = group()
         self.dd_main = combo_row(tr("buttons.field.function"),
                                  [keys.fn_label(k[0]) for k in keys.KEY_FUNCTIONS], self._main)
         self.dd_sub = combo_row(tr("buttons.field.option"), ["—"], self._sub)
@@ -203,7 +203,7 @@ class ButtonPage(Page):
                                tr("buttons.field.interval_sub"))
         for w in (self.dd_main, self.dd_sub, self.combo_row_, self.fire_t, self.fire_i):
             self.edit.add(w)
-        self.left_col.append(self.edit)
+        self.view.add_editor(self.edit)
 
         tools = group()
         tools.add(action_button(tr("buttons.reset.title"), tr("common.restore"), self._reset_keys,
@@ -236,11 +236,7 @@ class ButtonPage(Page):
             self.rows[idx].set_subtitle(keys.describe_key(fn, macros, sc))
             on = idx == self.sel
             (self.rows[idx].add_css_class if on else self.rows[idx].remove_css_class)("selected-key")
-        n, idx, _, _, name = next(p for p in self.phys if p[1] == self.sel)
-        cur_desc = keys.describe_key(self.f.key(self.sel), macros, self.f.shortcut(self.sel))
-        self.view.set_selected(self.sel, action_text=cur_desc)
-        self.edit.set_title(tr("buttons.edit.title_n", n=n))
-        self.edit.set_description(name)
+        self.view.set_selected(self.sel)
         self._load_key()
 
     def _classify(self, fn, sc):

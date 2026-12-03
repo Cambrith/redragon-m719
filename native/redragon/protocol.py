@@ -60,7 +60,8 @@ def _has_vendor_report8(descriptor: bytes) -> bool:
 
 
 def find_hidraw():
-    """Procura /dev/hidrawN com VID 3554 e o relatorio ID 8."""
+    """Procura /dev/hidrawN com VID 3554 e Report ID 8, priorizando cabo USB-C (0xF55E)."""
+    found = []
     for sysdir in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
         try:
             uevent = open(os.path.join(sysdir, "device/uevent")).read().upper()
@@ -68,14 +69,18 @@ def find_hidraw():
             if not ids:
                 continue
             _, vid, pid = ids[0].split("=")[1].split(":")
-            if int(vid, 16) != VID or int(pid, 16) not in PIDS:
+            pid_i = int(pid, 16)
+            if int(vid, 16) != VID or pid_i not in PIDS:
                 continue
             desc = open(os.path.join(sysdir, "device/report_descriptor"), "rb").read()
             if _has_vendor_report8(desc):
-                return "/dev/" + os.path.basename(sysdir), int(pid, 16)
+                found.append(("/dev/" + os.path.basename(sysdir), pid_i))
         except OSError:
             continue
-    return None, None
+    if not found:
+        return None, None
+    found.sort(key=lambda item: 0 if item[1] == 0xF55E else 1)
+    return found[0]
 
 
 class Mouse:
@@ -116,8 +121,9 @@ class Mouse:
         return False
 
     def _drain(self):
-        for _ in range(64):
-            if not select.select([self.fd], [], [], 0)[0]:
+        deadline = time.monotonic() + 0.025
+        for _ in range(512):
+            if time.monotonic() >= deadline:
                 break
             try:
                 d = os.read(self.fd, 64)
@@ -128,41 +134,48 @@ class Mouse:
     def poll_notices(self, timeout=0.0):
         """Le o que o mouse mandou sozinho e devolve a lista de avisos (bits)."""
         with self.lock:
-            end = time.time() + timeout
+            end = time.monotonic() + timeout
             while True:
-                if select.select([self.fd], [], [], max(0.0, end - time.time()))[0]:
+                for _ in range(512):
                     try:
-                        self._note(os.read(self.fd, 64))
+                        d = os.read(self.fd, 64)
                     except BlockingIOError:
-                        pass
-                if time.time() >= end:
+                        break
+                    self._note(d)
+                rem = end - time.monotonic()
+                if rem <= 0:
                     break
+                select.select([self.fd], [], [], rem)
             out, self.notices = self.notices, []
             return out
 
-    def xfer(self, packet, timeout=1.0, retries=3):
+    def xfer(self, packet, timeout=1.0, retries=4):
         """Envia 1 pacote e devolve a resposta (17 bytes, ID 8) do mesmo cmd."""
+        check_addr = packet[1] in (CMD["READ_FLASH"], CMD["WRITE_FLASH"])
         with self.lock:
             for _ in range(retries):
                 self._drain()
                 os.write(self.fd, packet)
-                end = time.time() + timeout
-                while time.time() < end:
-                    if not select.select([self.fd], [], [], 0.05)[0]:
+                end = time.monotonic() + timeout
+                while time.monotonic() < end:
+                    rem = max(0.0, min(0.05, end - time.monotonic()))
+                    if not select.select([self.fd], [], [], rem)[0]:
                         continue
-                    try:
-                        d = os.read(self.fd, 64)
-                    except BlockingIOError:
-                        continue
-                    if self._note(d) and packet[1] != 0x0A:
-                        continue
-                    if len(d) >= 17 and d[0] == REPORT_ID and d[1] == packet[1]:
-                        if d[16] == checksum(d):
+                    for _ in range(512):
+                        try:
+                            d = os.read(self.fd, 64)
+                        except BlockingIOError:
+                            break
+                        if self._note(d) and packet[1] != 0x0A:
+                            continue
+                        if len(d) >= 17 and d[0] == REPORT_ID and d[1] == packet[1] and d[16] == checksum(d):
+                            if check_addr and d[3:6] != packet[3:6]:
+                                continue
                             time.sleep(0.008)  # o app original espera 8 ms
                             return d
-                    elif d and d[0] != REPORT_ID:
-                        self.last_input.append(d)
-                        del self.last_input[:-8]
+                        if d and d[0] != REPORT_ID:
+                            self.last_input.append(d)
+                            del self.last_input[:-8]
             raise DeviceError(tr("err.no_response", cmd=f"{packet[1]:#x}"))
 
     # --- comandos ----------------------------------------------------------
@@ -179,7 +192,15 @@ class Mouse:
     def read_all_flash(self, progress=None):
         out = bytearray()
         for addr in range(0, FLASH_SIZE, 0x100):
-            out += self.read_flash(addr, min(0x100, FLASH_SIZE - addr))
+            chunk_len = min(0x100, FLASH_SIZE - addr)
+            for attempt in range(3):
+                try:
+                    out += self.read_flash(addr, chunk_len)
+                    break
+                except DeviceError:
+                    if attempt == 2 or not self.online():
+                        raise
+                    time.sleep(0.05)
             if progress:
                 progress(len(out) / FLASH_SIZE)
         return bytes(out)

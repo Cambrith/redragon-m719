@@ -20,7 +20,7 @@ from gi.repository import GLib
 
 from .flash import Flash
 from .i18n import tr
-from .protocol import DeviceError, Mouse
+from .protocol import DeviceError, Mouse, find_hidraw
 
 BACKUP_DIR = os.path.expanduser("~/.local/share/redragon-m719")
 POLL_S = 4.0      # bateria e presenca ao vivo (evita saturar o receptor 2.4G)
@@ -165,7 +165,7 @@ class Backend:
                     time.sleep(2.0)
                     continue
             try:
-                job = self.q.get(timeout=0.2)
+                job = self.q.get(timeout=0.05)
             except queue.Empty:
                 job = None
             if self._stop:
@@ -227,6 +227,12 @@ class Backend:
                     return False
                 self._set_state("waking", tr("wait.waking.sub"))
                 time.sleep(0.8)
+                new_path, new_pid = find_hidraw()
+                if new_path and (new_path, new_pid) != (m.path, m.pid):
+                    m.close()
+                    m = Mouse(new_path).open()
+                    m.pid = new_pid
+                    self.mouse, self.pid = m, m.pid
                 online = m.online()
             self._set_state("reading", tr("wait.reading.sub"))
             self.version = m.version()
@@ -263,6 +269,12 @@ class Backend:
             self._set_state("offline", str(e))
             return False
         except OSError as e:
+            if self.mouse:
+                try:
+                    self.mouse.close()
+                except OSError:
+                    pass
+                self.mouse = None
             self._set_state("offline", tr("err.device_access", e=e))
             return False
 
@@ -295,7 +307,36 @@ class Backend:
             self._last_poll = time.time()
             self._poll()
 
+    def _switch_device(self, new_path, new_pid):
+        old = self.mouse
+        try:
+            m = Mouse(new_path).open()
+            m.pid = new_pid
+        except (DeviceError, OSError):
+            return False
+        if old:
+            try:
+                old.close()
+            except OSError:
+                pass
+        self.mouse, self.pid = m, new_pid
+        self._sleep_misses = 0
+        self._emit("info")
+        return True
+
     def _poll(self):
+        new_path, new_pid = find_hidraw()
+        cur_pair = (getattr(self.mouse, "path", None), getattr(self.mouse, "pid", None))
+        if new_path and cur_pair[0] is not None and (new_path, new_pid) != cur_pair:
+            if new_pid == 0xF55E or self.state == "asleep" or not self.mouse.online():
+                if self._switch_device(new_path, new_pid):
+                    self.long_range = None
+                    if self.pid == 0xF5D5:
+                        try:
+                            self.long_range = self.mouse.long_range()
+                        except DeviceError:
+                            pass
+                    self._emit("info")
         if not self.mouse.online():
             self._register_miss()
             return
@@ -382,6 +423,7 @@ class Backend:
                         self.mouse.write_flash(addr, data)
                     GLib.idle_add(lambda a=addr, d=data: (flash.mark_range_saved(a, d), False)[1])
                 self._ignore_until = time.time() + 1.5
+                self._sleep_misses = 0
                 self._emit("saved", True, tr("status.saved"))
                 GLib.idle_add(lambda: (self.notify("dirty", flash.dirty()), False)[1])
             except DeviceError as e:
