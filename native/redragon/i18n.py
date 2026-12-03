@@ -3,8 +3,8 @@ import locale
 import os
 
 LANGUAGES = [
-    ("pt", "Português (Brasil)"),
     ("en", "English"),
+    ("pt", "Português (Brasil)"),
 ]
 
 
