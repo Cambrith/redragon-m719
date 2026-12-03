@@ -15,7 +15,7 @@ from .backend import BACKUP_DIR, Backend
 from .i18n import tr
 from .pages import ButtonPage, LightPage, MacroPage, SensorPage, SettingPage
 
-TITLE = "Redragon Invader Pro M719RGB-PRO V2"
+TITLE = "Invader Control"
 TABS = [
     ("tab.buttons", "tab0"),
     ("tab.sensor", "tab1"),

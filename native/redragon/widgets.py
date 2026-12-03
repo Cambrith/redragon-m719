@@ -61,6 +61,12 @@ window.layout-compact .rd-tabs button {{ padding: 5px 10px; }}
 .mouse-card {{ background: #1d1d23; border: 1px solid alpha(#ffffff, .07);
     border-radius: 16px; padding: 14px 16px; }}
 .layout-tag {{ font-size: 10.5px; letter-spacing: 1.6px; font-weight: 700; color: #8e8e9a; }}
+.mouse-footer {{ border-top: 1px solid alpha(#ffffff, .07); padding-top: 10px; margin-top: 4px; }}
+.mouse-footer-num {{ border-radius: 999px; min-width: 24px; min-height: 24px; font-weight: 800;
+    font-size: 12px; background: {RED}; color: #fff; }}
+.mouse-footer-name {{ font-weight: 700; font-size: 13px; color: #f2f2f4; }}
+.mouse-footer-action {{ background: alpha(#ffffff, .07); border: 1px solid alpha(#ffffff, .09);
+    border-radius: 999px; padding: 3px 10px; font-size: 11.5px; font-weight: 600; color: #d6d6e0; }}
 
 .keynum {{ border-radius: 999px; min-width: 28px; min-height: 28px; font-weight: 800;
     background: {RED}; color: #fff; }}
@@ -89,6 +95,10 @@ window.layout-wide .stage {{ padding: 12px 10px; min-width: 92px; }}
     border: 1.5px solid transparent; background: transparent; }}
 .color-swatch-preset:hover {{ border-color: alpha(#ffffff, .45); }}
 .color-swatch-preset.active {{ border-color: #ffffff; background: alpha(#ffffff, .14); }}
+.rgba-chip {{ background: alpha(#ffffff, .05); border: 1px solid alpha(#ffffff, .09);
+    border-radius: 8px; padding: 4px 10px; min-height: 0; font-family: monospace;
+    font-size: 12px; font-weight: 600; color: #c8c8d4; }}
+.rgba-chip:hover {{ background: alpha(#ffffff, .10); color: #ffffff; }}
 
 /* Macro studio */
 .studio-card {{ background: #1d1d23; border: 1px solid alpha(#ffffff, .07);
@@ -112,7 +122,8 @@ progressbar.cap-bar progress {{ min-height: 5px; border-radius: 999px; backgroun
 .keycap {{ background: #292932; border: 1px solid alpha(#ffffff, .12); border-bottom-width: 2px;
     border-radius: 7px; padding: 3px 10px; font-weight: 700; font-size: 12.5px; color: #f2f2f6; }}
 .step-idx {{ font-family: monospace; font-size: 11.5px; color: #7e7e8a; font-weight: 700; min-width: 24px; }}
-.step-row {{ padding: 4px 6px; }}
+.step-row {{ padding: 5px 8px; border-radius: 8px; }}
+.step-row:hover {{ background: alpha(#ffffff, .035); }}
 .quick-bar {{ background: alpha(#ffffff, .03); border-top: 1px solid alpha(#ffffff, .06);
     padding: 10px 12px; border-radius: 0 0 12px 12px; }}
 
@@ -169,7 +180,9 @@ def combo_row(title, items, on_change=None, subtitle=None):
     r = Adw.ComboRow(title=title)
     if subtitle:
         r.set_subtitle(subtitle)
-    r.set_model(Gtk.StringList.new(list(items)))
+    items_list = list(items)
+    r._items = items_list
+    r.set_model(Gtk.StringList.new(items_list))
     r._blk = False
     if on_change:
         r.connect("notify::selected", _blocked(lambda w: on_change(w.get_selected())))
@@ -179,7 +192,10 @@ def combo_row(title, items, on_change=None, subtitle=None):
 def set_combo(row, index, items=None):
     row._blk = True
     if items is not None:
-        row.set_model(Gtk.StringList.new(list(items)))
+        items_list = list(items)
+        if items_list != getattr(row, "_items", None):
+            row._items = items_list
+            row.set_model(Gtk.StringList.new(items_list))
     row.set_selected(max(0, index))
     row._blk = False
 
@@ -307,18 +323,21 @@ def _rounded_rect(cr, x, y, w, h, r):
 
 
 class ColorPickerDialog(Adw.Window):
-    """Seletor de cores RGB/HSV moderno com gradiente 2D, barra de matiz, HEX, R/G/B e paleta."""
+    """Seletor de cores RGBA/HSV moderno com gradiente 2D, matiz, alfa, HEX, R/G/B/A e paleta."""
 
-    SV_W, SV_H = 356, 188
-    HUE_W, HUE_H = 356, 22
+    SV_W, SV_H = 356, 180
+    HUE_W, HUE_H = 356, 20
+    ALPHA_W, ALPHA_H = 356, 18
 
     def __init__(self, parent, initial_rgb, on_apply):
-        super().__init__(transient_for=parent, modal=True, resizable=False, default_width=404)
+        super().__init__(transient_for=parent, modal=True, resizable=False, default_width=416)
         self.on_apply = on_apply
         self._syncing = False
+        self._copy_timer = 0
         r, g, b = [max(0, min(255, int(c))) for c in initial_rgb]
         self.h, self.s, self.v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
         self.rgb = (r, g, b)
+        self.alpha = 1.0
 
         tv = Adw.ToolbarView()
         hb = Adw.HeaderBar()
@@ -334,7 +353,7 @@ class ColorPickerDialog(Adw.Window):
         hb.pack_end(btn_apply)
         tv.add_top_bar(hb)
 
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=13)
         for side in ("top", "bottom", "start", "end"):
             getattr(body, f"set_margin_{side}")(18)
 
@@ -356,11 +375,20 @@ class ColorPickerDialog(Adw.Window):
         self._attach_drag(self.hue_area, self._hue_pick)
         body.append(self.hue_area)
 
-        # ---- 3. Prévia + HEX + R / G / B
-        inputs = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        # ---- 3. Barra de Alfa / Intensidade (RGBA)
+        self.alpha_area = Gtk.DrawingArea()
+        self.alpha_area.set_content_width(self.ALPHA_W)
+        self.alpha_area.set_content_height(self.ALPHA_H)
+        self.alpha_area.set_draw_func(self._draw_alpha)
+        self.alpha_area.set_cursor(Gdk.Cursor.new_from_name("pointer"))
+        self._attach_drag(self.alpha_area, self._alpha_pick)
+        body.append(self.alpha_area)
+
+        # ---- 4. Prévia + HEX + R / G / B / A
+        inputs = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         inputs.set_valign(Gtk.Align.END)
 
-        self.preview = Swatch(46, 46, self.rgb)
+        self.preview = Swatch(44, 44, self.rgb)
         self.preview.set_valign(Gtk.Align.END)
         inputs.append(self.preview)
 
@@ -392,9 +420,30 @@ class ColorPickerDialog(Adw.Window):
             col.append(sp)
             inputs.append(col)
             self.rgb_spins[comp] = sp
+
+        a_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        a_lbl = Gtk.Label(label=tr("color.alpha"), xalign=0)
+        a_lbl.add_css_class("color-field-label")
+        self.alpha_spin = Gtk.SpinButton.new_with_range(0, 100, 5)
+        self.alpha_spin.set_numeric(True)
+        self.alpha_spin.set_width_chars(3)
+        self.alpha_spin.add_css_class("color-spin")
+        self.alpha_spin.connect("value-changed", self._on_alpha_spin_changed)
+        a_col.append(a_lbl)
+        a_col.append(self.alpha_spin)
+        inputs.append(a_col)
         body.append(inputs)
 
-        # ---- 4. Cores rápidas
+        # ---- 5. Leitura rgba(...) clicável para copiar
+        self.rgba_btn = Gtk.Button()
+        self.rgba_btn.add_css_class("rgba-chip")
+        self.rgba_btn.set_halign(Gtk.Align.START)
+        self.rgba_lbl = Gtk.Label(label="")
+        self.rgba_btn.set_child(self.rgba_lbl)
+        self.rgba_btn.connect("clicked", self._copy_rgba)
+        body.append(self.rgba_btn)
+
+        # ---- 6. Cores rápidas
         qbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         qlbl = Gtk.Label(label=tr("color.quick"), xalign=0)
         qlbl.add_css_class("color-field-label")
@@ -412,7 +461,6 @@ class ColorPickerDialog(Adw.Window):
             b = Gtk.Button()
             b.add_css_class("color-swatch-preset")
             b.set_child(Swatch(28, 22, rgb_p))
-            b.set_tooltip_text(f"#{rgb_p[0]:02X}{rgb_p[1]:02X}{rgb_p[2]:02X}")
             b.connect("clicked", lambda _b, c=rgb_p: self._set_rgb(c))
             fb.append(b)
             self.preset_btns.append((rgb_p, b))
@@ -425,8 +473,15 @@ class ColorPickerDialog(Adw.Window):
         key_ctrl = Gtk.EventControllerKey()
         key_ctrl.connect("key-pressed", self._on_key)
         self.add_controller(key_ctrl)
+        self.connect("close-request", self._on_close)
 
         self._refresh_controls()
+
+    def _on_close(self, *_):
+        if self._copy_timer:
+            GLib.source_remove(self._copy_timer)
+            self._copy_timer = 0
+        return False
 
     @staticmethod
     def _attach_drag(area, cb):
@@ -458,6 +513,11 @@ class ColorPickerDialog(Adw.Window):
         self.h = max(0.0, min(1.0, x / w))
         self._sync_from_hsv()
 
+    def _alpha_pick(self, x, _y):
+        w = max(1, self.alpha_area.get_width())
+        self.alpha = max(0.0, min(1.0, x / w))
+        self._refresh_controls()
+
     def _sync_from_hsv(self):
         r, g, b = colorsys.hsv_to_rgb(self.h, self.s, self.v)
         self.rgb = (round(r * 255), round(g * 255), round(b * 255))
@@ -472,18 +532,41 @@ class ColorPickerDialog(Adw.Window):
         self.s, self.v = s, v
         self._refresh_controls()
 
+    def _rgba_text(self):
+        return f"rgba({self.rgb[0]}, {self.rgb[1]}, {self.rgb[2]}, {self.alpha:.2f})"
+
+    def _copy_rgba(self, *_):
+        disp = Gdk.Display.get_default()
+        if disp is not None:
+            disp.get_clipboard().set(self._rgba_text())
+        self.rgba_lbl.set_text(f"{self._rgba_text()}  ·  {tr('color.rgba_copied')}")
+        if self._copy_timer:
+            GLib.source_remove(self._copy_timer)
+        self._copy_timer = GLib.timeout_add(1400, self._restore_rgba_lbl)
+
+    def _restore_rgba_lbl(self):
+        self._copy_timer = 0
+        self.rgba_lbl.set_text(self._rgba_text())
+        return False
+
     def _refresh_controls(self, skip_hex=False):
         self._syncing = True
         try:
-            self.preview.set_rgb(self.rgb)
+            bg = (20, 20, 23)
+            blended = tuple(round(c * self.alpha + bc * (1.0 - self.alpha)) for c, bc in zip(self.rgb, bg))
+            self.preview.set_rgb(blended)
             if not skip_hex:
                 self.hex_entry.set_text(f"#{self.rgb[0]:02X}{self.rgb[1]:02X}{self.rgb[2]:02X}")
             for comp, val in zip(("R", "G", "B"), self.rgb):
                 self.rgb_spins[comp].set_value(val)
+            self.alpha_spin.set_value(round(self.alpha * 100))
+            if not self._copy_timer:
+                self.rgba_lbl.set_text(self._rgba_text())
             for rgb_p, b in self.preset_btns:
                 (b.add_css_class if rgb_p == self.rgb else b.remove_css_class)("active")
             self.sv_area.queue_draw()
             self.hue_area.queue_draw()
+            self.alpha_area.queue_draw()
         finally:
             self._syncing = False
 
@@ -491,6 +574,12 @@ class ColorPickerDialog(Adw.Window):
         if self._syncing:
             return
         self._set_rgb(tuple(int(self.rgb_spins[c].get_value()) for c in ("R", "G", "B")))
+
+    def _on_alpha_spin_changed(self, sp):
+        if self._syncing:
+            return
+        self.alpha = max(0.0, min(1.0, sp.get_value() / 100.0))
+        self._refresh_controls()
 
     def _on_hex_changed(self, entry):
         if self._syncing:
@@ -510,10 +599,11 @@ class ColorPickerDialog(Adw.Window):
             self._refresh_controls(skip_hex=True)
 
     def _apply(self, *_):
-        cb, rgb = self.on_apply, self.rgb
+        cb = self.on_apply
+        out_rgb = tuple(max(0, min(255, round(c * self.alpha))) for c in self.rgb)
         self.close()
         if cb:
-            cb(rgb)
+            cb(out_rgb)
 
     def _draw_sv(self, _area, cr, w, h):
         _rounded_rect(cr, 0, 0, w, h, 10)
@@ -571,17 +661,59 @@ class ColorPickerDialog(Adw.Window):
         cr.set_source_rgba(1, 1, 1, 0.15)
         cr.stroke()
 
-        px = max(8.0, min(w - 8.0, self.h * w))
+        px = max(7.5, min(w - 7.5, self.h * w))
         py = h / 2.0
         cr.new_sub_path()
-        cr.arc(px, py, 8.0, 0, math.tau)
+        cr.arc(px, py, 7.5, 0, math.tau)
         cr.set_source_rgba(0, 0, 0, 0.55)
-        cr.set_line_width(3.2)
+        cr.set_line_width(3.0)
         cr.stroke()
         cr.new_sub_path()
-        cr.arc(px, py, 7.2, 0, math.tau)
+        cr.arc(px, py, 6.8, 0, math.tau)
         hr, hg, hb = colorsys.hsv_to_rgb(self.h, 1.0, 1.0)
         cr.set_source_rgb(hr, hg, hb)
+        cr.fill_preserve()
+        cr.set_source_rgb(1, 1, 1)
+        cr.set_line_width(2.0)
+        cr.stroke()
+
+    def _draw_alpha(self, _area, cr, w, h):
+        _rounded_rect(cr, 0, 2, w, h - 4, (h - 4) / 2.0)
+        cr.clip()
+
+        # Quadriculado discreto para transparencia
+        sq = 6
+        for row in range(0, h, sq):
+            for col in range(0, w, sq):
+                v = 0.28 if ((row // sq + col // sq) & 1) == 0 else 0.18
+                cr.set_source_rgb(v, v, v + 0.03)
+                cr.rectangle(col, row, sq, sq)
+                cr.fill()
+
+        r, g, b = [c / 255.0 for c in self.rgb]
+        pat = cairo.LinearGradient(0, 0, w, 0)
+        pat.add_color_stop_rgba(0.0, r, g, b, 0.0)
+        pat.add_color_stop_rgba(1.0, r, g, b, 1.0)
+        cr.set_source(pat)
+        cr.rectangle(0, 0, w, h)
+        cr.fill()
+
+        cr.reset_clip()
+        _rounded_rect(cr, 0.5, 2.5, w - 1, h - 5, (h - 5) / 2.0)
+        cr.set_line_width(1.0)
+        cr.set_source_rgba(1, 1, 1, 0.15)
+        cr.stroke()
+
+        px = max(7.0, min(w - 7.0, self.alpha * w))
+        py = h / 2.0
+        cr.new_sub_path()
+        cr.arc(px, py, 7.0, 0, math.tau)
+        cr.set_source_rgba(0, 0, 0, 0.55)
+        cr.set_line_width(3.0)
+        cr.stroke()
+        cr.new_sub_path()
+        cr.arc(px, py, 6.2, 0, math.tau)
+        cr.set_source_rgb(r, g, b)
         cr.fill_preserve()
         cr.set_source_rgb(1, 1, 1)
         cr.set_line_width(2.0)
@@ -598,7 +730,6 @@ class ColorButton(Gtk.Button):
         self.parent_fn = parent_fn
         self.add_css_class("color-btn")
         self.set_valign(Gtk.Align.CENTER)
-        self.set_tooltip_text(tr("color.change_tip"))
 
         box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self.swatch = Swatch(24, 16, self.rgb)
@@ -716,10 +847,10 @@ class StageChip(Gtk.ToggleButton):
 
 
 class MousePhoto(Gtk.Box):
-    """Foto oficial do mouse (2Button/dev1.png) com marcadores vetoriais precisos para os 8 botões."""
+    """Diagrama interativo HD do mouse (2Button/dev1_hd.png) com marcadores vetoriais para os 8 botões."""
 
-    BADGE_R = 11.0
-    HIT_R = 16.0
+    BADGE_R = 11.5
+    HIT_R = 16.5
 
     def __init__(self, buttons, on_pick):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -729,8 +860,12 @@ class MousePhoto(Gtk.Box):
         self.sel = self.buttons[0][1] if self.buttons else 0
         self.hover = None
         self._scale = 1.0
-        self._surf = cairo.ImageSurface.create_from_png(os.path.join(RES, "2Button/dev1.png"))
-        self._orig_w, self._orig_h = self._surf.get_width(), self._surf.get_height()
+        hd_path = os.path.join(RES, "2Button/dev1_hd.png")
+        img_path = hd_path if os.path.exists(hd_path) else os.path.join(RES, "2Button/dev1.png")
+        self._surf = cairo.ImageSurface.create_from_png(img_path)
+        self._surf_scale = 0.5 if self._surf.get_width() >= 800 else 1.0
+        self._orig_w = round(self._surf.get_width() * self._surf_scale)
+        self._orig_h = round(self._surf.get_height() * self._surf_scale)
 
         tag = Gtk.Label(label=tr("buttons.layout_tag"), xalign=0)
         tag.add_css_class("layout-tag")
@@ -755,6 +890,27 @@ class MousePhoto(Gtk.Box):
         self.area.add_controller(click)
 
         self.append(self.area)
+
+        # Barra inferior com o botão selecionado e a função atribuída
+        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        footer.add_css_class("mouse-footer")
+        self.footer_num = Gtk.Label(label="1")
+        self.footer_num.add_css_class("mouse-footer-num")
+        self.footer_num.set_halign(Gtk.Align.CENTER)
+        self.footer_num.set_valign(Gtk.Align.CENTER)
+        self.footer_num.set_size_request(24, 24)
+        self.footer_name = Gtk.Label(label="", xalign=0)
+        self.footer_name.add_css_class("mouse-footer-name")
+        self.footer_name.set_hexpand(True)
+        self.footer_name.set_ellipsize(3)  # Pango.EllipsizeMode.END
+        self.footer_action = Gtk.Label(label="")
+        self.footer_action.add_css_class("mouse-footer-action")
+        self.footer_action.set_valign(Gtk.Align.CENTER)
+        footer.append(self.footer_num)
+        footer.append(self.footer_name)
+        footer.append(self.footer_action)
+        self.append(footer)
+        self._sync_footer(None)
 
     def set_scale(self, scale):
         scale = max(0.5, float(scale))
@@ -800,16 +956,53 @@ class MousePhoto(Gtk.Box):
         tip.set_text(f"{hit[0]} · {hit[2]}")
         return True
 
-    def set_selected(self, idx):
-        if idx != self.sel:
-            self.sel = idx
+    def _sync_footer(self, action_text):
+        match = next((p for p in self.buttons if p[1] == self.sel), None)
+        if match:
+            self.footer_num.set_text(str(match[0]))
+            self.footer_name.set_text(match[4])
+        if action_text is not None:
+            self.footer_action.set_text(action_text)
+            self.footer_action.set_visible(bool(action_text))
+        elif not self.footer_action.get_text():
+            self.footer_action.set_visible(False)
+
+    def set_selected(self, idx, action_text=None):
+        changed = idx != self.sel
+        self.sel = idx
+        self._sync_footer(action_text)
+        if changed:
             self.area.queue_draw()
 
     def _draw(self, _area, cr, w, h):
         cr.save()
         cr.scale(self._scale, self._scale)
+
+        # Iluminacao de estudio sutil sob o mouse
+        cx0, cy0 = self._orig_w * 0.50, self._orig_h * 0.56
+        glow = cairo.RadialGradient(cx0, cy0, 18, cx0, cy0, 210)
+        glow.add_color_stop_rgba(0.0, 1.0, 0.08, 0.06, 0.14)
+        glow.add_color_stop_rgba(0.55, 0.55, 0.05, 0.05, 0.05)
+        glow.add_color_stop_rgba(1.0, 0.0, 0.0, 0.0, 0.0)
+        cr.set_source(glow)
+        cr.rectangle(0, 0, self._orig_w, self._orig_h)
+        cr.fill()
+
+        top_hl = cairo.RadialGradient(self._orig_w * 0.45, self._orig_h * 0.32, 12,
+                                      self._orig_w * 0.45, self._orig_h * 0.32, 180)
+        top_hl.add_color_stop_rgba(0.0, 1.0, 1.0, 1.0, 0.045)
+        top_hl.add_color_stop_rgba(1.0, 1.0, 1.0, 1.0, 0.0)
+        cr.set_source(top_hl)
+        cr.rectangle(0, 0, self._orig_w, self._orig_h)
+        cr.fill()
+
+        # Imagem 2x HD renderizada com filtro de alta qualidade
+        cr.save()
+        cr.scale(self._surf_scale, self._surf_scale)
         cr.set_source_surface(self._surf, 0, 0)
+        cr.get_source().set_filter(cairo.Filter.BEST)
         cr.paint()
+        cr.restore()
 
         cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
         cr.set_font_size(11.5)
@@ -817,18 +1010,22 @@ class MousePhoto(Gtk.Box):
         for n, idx, cx, cy, _name in self.buttons:
             sel = idx == self.sel
             hov = idx == self.hover
-            r = self.BADGE_R + (1.0 if hov and not sel else 0.0)
+            r = self.BADGE_R + (1.2 if hov and not sel else 0.0)
 
-            # sombra suave
+            # sombra em camadas
             cr.new_sub_path()
-            cr.arc(cx, cy + 1.5, r + 1.5, 0, math.tau)
-            cr.set_source_rgba(0, 0, 0, 0.48)
+            cr.arc(cx, cy + 1.8, r + 2.0, 0, math.tau)
+            cr.set_source_rgba(0, 0, 0, 0.52)
             cr.fill()
 
             if sel:
                 cr.new_sub_path()
-                cr.arc(cx, cy, r + 3.5, 0, math.tau)
-                cr.set_source_rgba(1.0, 0.08, 0.05, 0.35)
+                cr.arc(cx, cy, r + 5.5, 0, math.tau)
+                cr.set_source_rgba(1.0, 0.08, 0.05, 0.22)
+                cr.fill()
+                cr.new_sub_path()
+                cr.arc(cx, cy, r + 2.6, 0, math.tau)
+                cr.set_source_rgba(1.0, 0.25, 0.22, 0.48)
                 cr.fill()
 
             cr.new_sub_path()
@@ -836,17 +1033,17 @@ class MousePhoto(Gtk.Box):
             if sel:
                 cr.set_source_rgb(1, 1, 1)
             elif hov:
-                cr.set_source_rgb(1.0, 0.23, 0.21)
+                cr.set_source_rgb(1.0, 0.26, 0.23)
             else:
-                cr.set_source_rgb(0.92, 0.09, 0.07)
+                cr.set_source_rgb(0.92, 0.08, 0.06)
             cr.fill_preserve()
             cr.set_line_width(1.8)
-            cr.set_source_rgb(0.95, 0.09, 0.07) if sel else cr.set_source_rgb(1, 1, 1)
+            cr.set_source_rgb(0.95, 0.08, 0.06) if sel else cr.set_source_rgb(1, 1, 1)
             cr.stroke()
 
             txt = str(n)
             ext = cr.text_extents(txt)
-            cr.set_source_rgb(0.92, 0.06, 0.04) if sel else cr.set_source_rgb(1, 1, 1)
+            cr.set_source_rgb(0.92, 0.05, 0.04) if sel else cr.set_source_rgb(1, 1, 1)
             cr.move_to(cx - ext.width / 2 - ext.x_bearing, cy - ext.height / 2 - ext.y_bearing)
             cr.show_text(txt)
         cr.restore()

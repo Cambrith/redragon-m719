@@ -1,6 +1,5 @@
 """Telas do configurador: Botoes, Sensor, Macros, Luz e Ajustes."""
 import os
-import subprocess
 
 import gi
 
@@ -8,7 +7,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
-from . import i18n, keys, widgets as W
+from . import i18n, keys, platform_utils, widgets as W
 from .flash import DPIStage, KeyFn, Macro, MacroEvent, N_MACROS, Shortcut
 from .i18n import tr
 from .widgets import (action_button, combo_row, group, scale_row, set_combo, set_scale, set_spin,
@@ -20,9 +19,9 @@ LOD = [("lod.07", 3), ("lod.1", 1), ("lod.2", 2)]
 MODES = [("sensor.mode.lp", 0), ("sensor.mode.hp", 1), ("sensor.mode.wired", 0x10)]
 FULL_PERF = [("30 s", 3), ("1 min", 6), ("2 min", 12), ("5 min", 30), ("10 min", 60), ("15 min", 90)]
 DPI_EFFECT = [("dpiled.off", 0), ("dpiled.steady", 1), ("dpiled.breathing", 2)]
-POWER_TIMES = [("10 s", 1), ("30 s", 3), ("1 min", 6), ("3 min", 18), ("5 min", 30), ("10 min", 60),
-               ("15 min", 90), ("20 min", 120), ("25 min", 150), ("30 min", 180), ("35 min", 210),
-               ("40 min", 240)]
+POWER_TIMES = [("10 s", 1), ("30 s", 3), ("1 min", 6), ("2 min 30 s", 15), ("3 min", 18), ("5 min", 30),
+               ("10 min", 60), ("15 min", 90), ("20 min", 120), ("25 min", 150), ("30 min", 180),
+               ("35 min", 210), ("40 min", 240)]
 LED_MODES = [
     ("light.mode.off", 0),
     ("light.mode.rainbow_flow", 1),
@@ -238,7 +237,8 @@ class ButtonPage(Page):
             on = idx == self.sel
             (self.rows[idx].add_css_class if on else self.rows[idx].remove_css_class)("selected-key")
         n, idx, _, _, name = next(p for p in self.phys if p[1] == self.sel)
-        self.view.set_selected(self.sel)
+        cur_desc = keys.describe_key(self.f.key(self.sel), macros, self.f.shortcut(self.sel))
+        self.view.set_selected(self.sel, action_text=cur_desc)
         self.edit.set_title(tr("buttons.edit.title_n", n=n))
         self.edit.set_description(name)
         self._load_key()
@@ -694,6 +694,15 @@ class MacroPage(Page):
         self.rec_btn.connect("clicked", lambda *_: self._toggle_rec())
         top_bar.append(self.rec_btn)
 
+        self.revert_btn = Gtk.Button()
+        rev_box = Gtk.Box(spacing=5)
+        rev_box.append(Gtk.Image.new_from_icon_name("edit-undo-symbolic"))
+        rev_box.append(Gtk.Label(label=tr("macro.btn.revert")))
+        self.revert_btn.set_child(rev_box)
+        self.revert_btn.set_visible(False)
+        self.revert_btn.connect("clicked", lambda *_: self._revert())
+        top_bar.append(self.revert_btn)
+
         self.save_btn = Gtk.Button(label=tr("macro.btn.save_short"))
         self.save_btn.add_css_class("suggested-action")
         self.save_btn.connect("clicked", lambda *_: self._save())
@@ -795,13 +804,23 @@ class MacroPage(Page):
         self.tl_stack.add_named(sw_ev, "list")
         tl_card.append(self.tl_stack)
 
-        # Quick-insert bar
-        qbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        # Quick-insert bar (quebra linha automaticamente em telas compactas)
+        qbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         qbar.add_css_class("quick-bar")
+
+        if hasattr(Adw, "WrapBox"):
+            qflow = Adw.WrapBox(child_spacing=6, line_spacing=6)
+            add_q = qflow.append
+        else:
+            qflow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            add_q = qflow.append
+        qflow.set_hexpand(True)
+
         qlbl = Gtk.Label(label=tr("macro.ins.label"))
         qlbl.add_css_class("dim")
-        qlbl.set_margin_end(4)
-        qbar.append(qlbl)
+        qlbl.set_margin_end(2)
+        qlbl.set_valign(Gtk.Align.CENTER)
+        add_q(qlbl)
 
         for lbl, fn in (
             ("+ " + tr("macro.ins.delay"), lambda: self._insert_delay()),
@@ -811,7 +830,32 @@ class MacroPage(Page):
         ):
             b = Gtk.Button(label=lbl)
             b.connect("clicked", lambda *_, fn=fn: fn())
-            qbar.append(b)
+            add_q(b)
+
+        # Popover + Tecla rápida
+        key_btn = Gtk.MenuButton(label="+ " + tr("macro.ins.key"))
+        kpop = Gtk.Popover()
+        kgrid = Gtk.Grid(column_spacing=4, row_spacing=4)
+        quick_keys = [
+            ("Enter", keys.EV_KEY, 0x28),
+            ("Tab", keys.EV_KEY, 0x2B),
+            ("Esc", keys.EV_KEY, 0x29),
+            (tr("key.space"), keys.EV_KEY, 0x2C),
+            ("Backspace", keys.EV_KEY, 0x2A),
+            ("Delete", keys.EV_KEY, 0x4C),
+            ("Ctrl", keys.EV_MODIFIER, 0x01),
+            ("Shift", keys.EV_MODIFIER, 0x02),
+            ("Alt", keys.EV_MODIFIER, 0x04),
+            ("Win", keys.EV_MODIFIER, 0x08),
+        ]
+        for idx_k, (klab, ktyp, kval) in enumerate(quick_keys):
+            kb = Gtk.Button(label=klab)
+            kb.add_css_class("flat")
+            kb.connect("clicked", lambda *_, t=ktyp, v=kval, p=kpop: (p.popdown(), self._insert_key(t, v)))
+            kgrid.attach(kb, idx_k % 2, idx_k // 2, 1, 1)
+        kpop.set_child(kgrid)
+        key_btn.set_popover(kpop)
+        add_q(key_btn)
 
         more_btn = Gtk.MenuButton(label=tr("macro.ins.more"))
         pop = Gtk.Popover()
@@ -823,14 +867,13 @@ class MacroPage(Page):
             pop_box.append(mb)
         pop.set_child(pop_box)
         more_btn.set_popover(pop)
-        qbar.append(more_btn)
+        add_q(more_btn)
 
-        spacer = Gtk.Box()
-        spacer.set_hexpand(True)
-        qbar.append(spacer)
+        qbar.append(qflow)
 
         self.clear_btn = Gtk.Button(label=tr("macro.timeline.clear"))
         self.clear_btn.add_css_class("flat")
+        self.clear_btn.set_valign(Gtk.Align.CENTER)
         self.clear_btn.connect("clicked", lambda *_: self._clear_events())
         qbar.append(self.clear_btn)
         tl_card.append(qbar)
@@ -940,9 +983,12 @@ class MacroPage(Page):
             return
         m = self.macros[self.sel]
         n = len(m.events)
-        self.cap_lbl.set_text(tr("macro.slot_cap", slot=self.sel + 1, n=n))
+        total_ms = sum(e.delay for e in m.events)
+        self.cap_lbl.set_text(tr("macro.slot_cap_dur", slot=self.sel + 1, n=n, ms=total_ms))
         self.cap_bar.set_fraction(min(1.0, n / 70.0))
-        self.unsaved_pill.set_visible(self._is_slot_unsaved(self.sel))
+        dirty = self._is_slot_unsaved(self.sel)
+        self.unsaved_pill.set_visible(dirty)
+        self.revert_btn.set_visible(dirty)
         self.clear_btn.set_sensitive(n > 0)
 
     def _fill_events(self, m):
@@ -1005,6 +1051,12 @@ class MacroPage(Page):
             line.append(sp)
             line.append(ms)
 
+            dup_b = Gtk.Button.new_from_icon_name("edit-copy-symbolic")
+            dup_b.add_css_class("flat")
+            dup_b.set_sensitive(len(m.events) < 70)
+            dup_b.set_tooltip_text(tr("macro.ev.duplicate"))
+            dup_b.connect("clicked", lambda *_, pos=i: self._duplicate_event(pos))
+
             up_b = Gtk.Button.new_from_icon_name("go-up-symbolic")
             up_b.add_css_class("flat")
             up_b.set_sensitive(i > 0)
@@ -1022,6 +1074,7 @@ class MacroPage(Page):
             rm_b.set_tooltip_text(tr("macro.ev.remove"))
             rm_b.connect("clicked", lambda *_, pos=i: self._delete_event(pos))
 
+            line.append(dup_b)
             line.append(up_b)
             line.append(dn_b)
             line.append(rm_b)
@@ -1127,6 +1180,46 @@ class MacroPage(Page):
         m.events.append(MacroEvent(1, keys.EV_MOUSE, mask, 20))
         self._fill_events(m)
         self._fill_macros()
+
+    def _insert_key(self, typ, val):
+        if self.sel is None:
+            return
+        m = self.macros[self.sel]
+        if len(m.events) > 68:
+            self.ctx.toast(tr("macro.toast.max"))
+            return
+        m.events.append(MacroEvent(0, typ, val, 20))
+        m.events.append(MacroEvent(1, typ, val, 20))
+        self._fill_events(m)
+        self._fill_macros()
+
+    def _duplicate_event(self, pos):
+        if self.sel is None:
+            return
+        m = self.macros[self.sel]
+        if len(m.events) >= 70:
+            self.ctx.toast(tr("macro.toast.max"))
+            return
+        if 0 <= pos < len(m.events):
+            ev = m.events[pos]
+            m.events.insert(pos + 1, MacroEvent(ev.state, ev.type, ev.value, ev.delay))
+            self._fill_events(m)
+            self._fill_macros()
+
+    def _revert(self):
+        if self.sel is None or self.f is None:
+            return
+        self.stop_rec()
+        slot = self.sel
+        saved = self.f.macro(slot)
+        self.macros[slot] = saved
+        if not saved.events and self.draft_slot == slot:
+            self.draft_slot = None
+            vis = self._visible_slots()
+            self.sel = vis[0] if vis else None
+        self._fill_macros()
+        self._sync_editor()
+        self.ctx.toast(tr("macro.toast.reverted"))
 
     def _save(self):
         if self.sel is None:
@@ -1319,14 +1412,12 @@ class LightPage(Page):
 
 
 # ============================================================================
-AUTOSTART = os.path.expanduser("~/.config/autostart/br.local.RedragonM719.desktop")
-
-
 class SettingPage(Page):
     max_width = 1160
 
     def __init__(self, ctx):
         super().__init__(ctx)
+        self._sleep_vals = [m[1] for m in POWER_TIMES]
         self._cols, left, right = two_columns()
         self.box.append(self._cols)
 
@@ -1372,9 +1463,14 @@ class SettingPage(Page):
         cur_lang_idx = next((i for i, (code, _) in enumerate(i18n.LANGUAGES) if code == i18n.get_lang()), 0)
         set_combo(self.dd_lang, cur_lang_idx)
         g4.add(self.dd_lang)
-        self.sw_auto = switch_row(tr("set.sys.autostart"), self._autostart, tr("set.sys.autostart_sub"))
-        g4.add(self.sw_auto)
-        g4.add(action_button(tr("set.sys.kde"), tr("common.open"), self._kde, tr("set.sys.kde_sub")))
+        self.sw_auto = None
+        if platform_utils.autostart_supported():
+            self.sw_auto = switch_row(tr("set.sys.autostart"), self._autostart, tr("set.sys.autostart_sub"))
+            g4.add(self.sw_auto)
+        mouse_info = platform_utils.detect_mouse_settings()
+        if mouse_info is not None:
+            g4.add(action_button(tr(mouse_info["label_key"]), tr("common.open"),
+                                 mouse_info["open"], tr(mouse_info["sub_key"])))
         right.append(g4)
 
         g5 = group(tr("set.cfg.title"))
@@ -1435,7 +1531,8 @@ class SettingPage(Page):
             set_switch(self.sw_long, b.long_range)
 
     def sw_auto_state(self):
-        set_switch(self.sw_auto, os.path.exists(AUTOSTART))
+        if self.sw_auto is not None:
+            set_switch(self.sw_auto, platform_utils.autostart_enabled())
 
     def _lang(self, i):
         if self.loading or i >= len(i18n.LANGUAGES):
@@ -1452,9 +1549,11 @@ class SettingPage(Page):
     def _sleep(self, i):
         if self.loading or i >= len(self._sleep_vals):
             return
-        self.f.set("led_off_time", self._sleep_vals[i])
+        val = self._sleep_vals[i]
+        self.f.set("led_off_time", val)
+        set_switch(self.sw_awake, val >= 240)
+        self.dd_sleep.set_sensitive(val < 240)
         self.changed()
-        self.reload()
 
     def _awake(self, v):
         if self.loading:
@@ -1464,43 +1563,22 @@ class SettingPage(Page):
             if cur < 240:
                 self.ctx.win.settings["sleep_prev"] = cur
                 self.ctx.win.save_prefs()
-            self.f.set("led_off_time", 240)
+            target = 240
         else:
-            self.f.set("led_off_time", self.ctx.win.settings.get("sleep_prev", 18))
+            target = self.ctx.win.settings.get("sleep_prev", 18)
+        self.f.set("led_off_time", target)
         self.changed()
-        self.reload()
+        GLib.idle_add(lambda: (self.reload(), False)[1])
 
     def _long(self, v):
         self.ctx.backend.set_long_range(v)
         self.ctx.toast(tr("set.wireless.toast_on" if v else "set.wireless.toast_off"))
 
     def _autostart(self, v):
-        try:
-            if v:
-                os.makedirs(os.path.dirname(AUTOSTART), exist_ok=True)
-                src = os.path.expanduser("~/.local/share/applications/br.local.RedragonM719.desktop")
-                if os.path.exists(src):
-                    with open(src, encoding="utf-8") as fh:
-                        txt = fh.read()
-                    with open(AUTOSTART, "w", encoding="utf-8") as fh:
-                        fh.write(txt.replace("StartupNotify=true", "StartupNotify=false"))
-                else:
-                    self.ctx.toast(tr("set.sys.autostart_missing"))
-                    self.sw_auto_state()
-            elif os.path.exists(AUTOSTART):
-                os.remove(AUTOSTART)
-        except OSError as e:
-            self.ctx.toast(tr("err.generic", e=e))
+        ok, err = platform_utils.set_autostart(v)
+        if not ok and err:
+            self.ctx.toast(tr(err) if err.startswith("set.") else tr("err.generic", e=err))
             self.sw_auto_state()
-
-    def _kde(self):
-        for cmd in (["kcmshell6", "kcm_mouse"], ["systemsettings", "kcm_mouse"]):
-            try:
-                subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                return
-            except OSError:
-                continue
-        self.ctx.toast(tr("set.sys.kde_missing"))
 
     def _export(self):
         self.ctx.save_file(tr("set.cfg.export"), "invader-pro-config.bin", self._write_export)

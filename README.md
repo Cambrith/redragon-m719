@@ -1,4 +1,4 @@
-# Redragon Invader Pro M719RGB-PRO V2 — Linux Configurator
+# Invader Control — Redragon Invader Pro M719RGB-PRO V2 Configurator
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-red.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
@@ -6,7 +6,7 @@
 [![Platform: Linux](https://img.shields.io/badge/Platform-Linux-1793d1.svg)](#requirements)
 [![Languages: PT-BR / EN](https://img.shields.io/badge/Languages-PT--BR%20%7C%20EN-brightgreen.svg)](#features)
 
-Native **GTK4 + libadwaita** configurator for the **Redragon Invader Pro M719RGB-PRO V2** wireless gaming mouse on Linux, built from reverse engineering of the proprietary USB HID protocol (`hidraw`).
+**Invader Control** is a native **GTK4 + libadwaita** configurator for the **Redragon Invader Pro M719RGB-PRO V2** wireless gaming mouse on Linux, built from reverse engineering of the proprietary USB HID protocol (`hidraw`).
 
 > **Português / English:** The application includes a complete **Português (Brasil)** and **English** interface with instant live switching in **Settings → System → Language** (`Ajustes → Sistema → Idioma`).
 
@@ -130,6 +130,7 @@ RD_DEMO=1 python3 native/run.py
 │   │   ├── i18n.py                    # Complete PT-BR / EN localization dictionary
 │   │   ├── keys.py                    # evdev → HID tables, media keys & button descriptors
 │   │   ├── pages.py                   # Buttons, Sensor, Macros, Lighting & Settings views
+│   │   ├── platform_utils.py          # OS / desktop environment detection & autostart
 │   │   ├── protocol.py                # 17-byte USB HID packet protocol implementation
 │   │   └── widgets.py                 # Dark theme CSS, MousePhoto, SyncRing & custom widgets
 │   ├── res/                           # Visual assets and demo flash image

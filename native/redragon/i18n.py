@@ -128,8 +128,9 @@ STRINGS = {
     # ---- Custom Color Picker
     "color.title": {"pt": "Selecionar cor", "en": "Select color"},
     "color.hex": {"pt": "HEX", "en": "HEX"},
+    "color.alpha": {"pt": "A (%)", "en": "A (%)"},
+    "color.rgba_copied": {"pt": "Copiado!", "en": "Copied!"},
     "color.quick": {"pt": "CORES RÁPIDAS", "en": "QUICK COLORS"},
-    "color.change_tip": {"pt": "Abrir seletor de cores", "en": "Open color picker"},
 
     # ---- Buttons page & MousePhoto (official Redragon manual naming)
     "buttons.layout_tag": {"pt": "DIAGRAMA INTERATIVO", "en": "INTERACTIVE LAYOUT"},
@@ -287,7 +288,13 @@ STRINGS = {
         "pt": "Slot {slot}  ·  {n} / 70 ações",
         "en": "Slot {slot}  ·  {n} / 70 actions",
     },
+    "macro.slot_cap_dur": {
+        "pt": "Slot {slot}  ·  {n} / 70 ações  ·  {ms} ms",
+        "en": "Slot {slot}  ·  {n} / 70 actions  ·  {ms} ms",
+    },
     "macro.unsaved": {"pt": "alterações não salvas", "en": "unsaved changes"},
+    "macro.btn.revert": {"pt": "Desfazer", "en": "Revert"},
+    "macro.toast.reverted": {"pt": "Alterações descartadas.", "en": "Changes reverted."},
     "macro.rec.start_short": {"pt": "Gravar", "en": "Record"},
     "macro.rec.stop_short": {"pt": "Parar", "en": "Stop"},
     "macro.rec.banner": {
@@ -306,6 +313,7 @@ STRINGS = {
     "macro.timeline.clear": {"pt": "Limpar", "en": "Clear"},
     "macro.ins.label": {"pt": "Inserir:", "en": "Insert:"},
     "macro.ins.delay": {"pt": "Atraso", "en": "Delay"},
+    "macro.ins.key": {"pt": "Tecla", "en": "Key"},
     "macro.ins.lclick": {"pt": "Clique esq.", "en": "Left click"},
     "macro.ins.rclick": {"pt": "Clique dir.", "en": "Right click"},
     "macro.ins.mclick": {"pt": "Meio", "en": "Middle"},
@@ -315,6 +323,7 @@ STRINGS = {
     "macro.ev.delay": {"pt": "Atraso", "en": "Delay"},
     "macro.ev.move_up": {"pt": "Mover para cima", "en": "Move up"},
     "macro.ev.move_down": {"pt": "Mover para baixo", "en": "Move down"},
+    "macro.ev.duplicate": {"pt": "Duplicar ação", "en": "Duplicate action"},
     "macro.ev.remove": {"pt": "Remover ação", "en": "Remove action"},
     "macro.ev.delay_tip": {"pt": "Atraso após esta ação (ms)", "en": "Delay after this action (ms)"},
     "macro.actions_count": {"pt": "{n} ações", "en": "{n} actions"},
@@ -441,17 +450,37 @@ STRINGS = {
         "pt": "Instale o atalho do menu primeiro.",
         "en": "Install the desktop menu entry first.",
     },
-    "set.sys.kde": {
+    "set.sys.mouse.plasma": {
         "pt": "Configurações de mouse do Plasma",
         "en": "KDE Plasma mouse settings",
     },
-    "set.sys.kde_sub": {
+    "set.sys.mouse.gnome": {
+        "pt": "Configurações de mouse do GNOME",
+        "en": "GNOME mouse settings",
+    },
+    "set.sys.mouse.xfce": {
+        "pt": "Configurações de mouse do XFCE",
+        "en": "XFCE mouse settings",
+    },
+    "set.sys.mouse.cinnamon": {
+        "pt": "Configurações de mouse do Cinnamon",
+        "en": "Cinnamon mouse settings",
+    },
+    "set.sys.mouse.mate": {
+        "pt": "Configurações de mouse do MATE",
+        "en": "MATE mouse settings",
+    },
+    "set.sys.mouse.lxqt": {
+        "pt": "Configurações de mouse do LXQt",
+        "en": "LXQt mouse settings",
+    },
+    "set.sys.mouse.windows": {
+        "pt": "Configurações de mouse do Windows",
+        "en": "Windows mouse settings",
+    },
+    "set.sys.mouse_sub": {
         "pt": "Velocidade do ponteiro, aceleração e botões do sistema",
         "en": "Pointer speed, acceleration, and system mouse options",
-    },
-    "set.sys.kde_missing": {
-        "pt": "Não achei as configurações de mouse do Plasma.",
-        "en": "Could not find KDE Plasma mouse settings.",
     },
 
     "set.cfg.title": {"pt": "Configuração", "en": "Configuration"},
