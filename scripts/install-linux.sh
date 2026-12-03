@@ -40,9 +40,15 @@ sed \
   "$DESKTOP_SRC" > "$APPS_DIR/${APP_ID}.desktop"
 
 touch "$HICOLOR_DIR"
+rm -f "${XDG_CACHE_HOME:-$HOME/.cache}/icon-cache.kcache"
 command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -f -t "$HICOLOR_DIR" >/dev/null 2>&1 || true
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$APPS_DIR" >/dev/null 2>&1 || true
 command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
 command -v kbuildsycoca5 >/dev/null 2>&1 && kbuildsycoca5 --noincremental >/dev/null 2>&1 || true
+if command -v dbus-send >/dev/null 2>&1; then
+  for g in 0 1 2 3 4 5 6; do
+    dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:"$g" >/dev/null 2>&1 || true
+  done
+fi
 
 echo "Desktop launcher and icons installed into $DATA_HOME."
