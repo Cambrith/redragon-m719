@@ -23,7 +23,8 @@ from .i18n import tr
 from .protocol import DeviceError, Mouse
 
 BACKUP_DIR = os.path.expanduser("~/.local/share/redragon-m719")
-POLL_S = 1.5  # bateria e presenca ao vivo
+POLL_S = 4.0      # bateria e presenca ao vivo (evita saturar o receptor 2.4G)
+SLEEP_MISSES = 3  # falhas consecutivas antes de considerar o mouse dormindo
 
 # Curva de descarga Li-ion 3.7V (milivolts -> porcentagem real)
 _LIION_CURVE = (
@@ -134,6 +135,7 @@ class Backend:
         self._save_src = None
         self._last_poll = 0.0
         self._ignore_until = 0.0
+        self._sleep_misses = 0
         self.thread = threading.Thread(target=self._run, daemon=True)
 
     # ------------------------------------------------------------------ ciclo
@@ -172,8 +174,17 @@ class Backend:
                 if job:
                     job()
                 self._service()
-            except (DeviceError, OSError) as e:
+            except OSError as e:
                 self._lost(str(e))
+            except DeviceError:
+                # Timeout pontual no link 2.4G nao significa que o receptor foi desconectado:
+                # mantem a flash carregada e deixa _poll() tratar eventual repouso.
+                self._register_miss()
+
+    def _register_miss(self):
+        self._sleep_misses += 1
+        if self._sleep_misses >= SLEEP_MISSES and self.state != "asleep":
+            self._set_state("asleep", tr("banner.asleep"))
 
     def _lost(self, msg):
         try:
@@ -183,6 +194,7 @@ class Backend:
             pass
         self.mouse = None
         self.flash = None
+        self._sleep_misses = 0
         self._batt_tracker.reset()
         self._set_state("offline", msg or tr("wait.offline.lost"))
 
@@ -205,11 +217,17 @@ class Backend:
             self._set_state("searching", tr("wait.searching.sub"))
             m = Mouse().open()
             self.mouse, self.pid = m, m.pid
-            while not m.online():     # mouse sem fio dorme: so o receptor responde
+            # Confere duas vezes rapidamente antes de exibir a tela de repouso
+            online = m.online()
+            if not online and not self._stop:
+                time.sleep(0.25)
+                online = m.online()
+            while not online:     # mouse sem fio dorme: so o receptor responde
                 if self._stop:
                     return False
                 self._set_state("waking", tr("wait.waking.sub"))
-                time.sleep(1.0)
+                time.sleep(0.8)
+                online = m.online()
             self._set_state("reading", tr("wait.reading.sub"))
             self.version = m.version()
             try:
@@ -232,6 +250,7 @@ class Backend:
                 except DeviceError:
                     pass
             self._last_poll = time.time()
+            self._sleep_misses = 0
             self._set_state("ready", "")
             self._emit("loaded")
             self._emit("info")
@@ -278,16 +297,25 @@ class Backend:
 
     def _poll(self):
         if not self.mouse.online():
-            if self.state != "asleep":
-                self._set_state("asleep", tr("banner.asleep"))
+            self._register_miss()
             return
+        self._sleep_misses = 0
         if self.state == "asleep":            # acordou: confere se algo mudou
             self._set_state("ready", "")
             self._batt_tracker.reset()
-            self._merge(HEADER_RANGES)
-            self._read_battery(force_emit=True)
+            try:
+                self._merge(HEADER_RANGES)
+                self._read_battery(force_emit=True)
+            except DeviceError:
+                self._register_miss()
+                return
+            if self.flash is not None and self.flash.dirty() and self.autosave:
+                GLib.idle_add(self.save_now)
             return
-        self._read_battery()
+        try:
+            self._read_battery()
+        except DeviceError:
+            self._register_miss()
 
     def _on_notice(self, bits):
         if os.environ.get("RD_DEBUG"):
@@ -358,7 +386,7 @@ class Backend:
                 GLib.idle_add(lambda: (self.notify("dirty", flash.dirty()), False)[1])
             except DeviceError as e:
                 self._emit("saved", False, str(e))
-                raise
+                self._register_miss()
 
         self.q.put(job)
         return False

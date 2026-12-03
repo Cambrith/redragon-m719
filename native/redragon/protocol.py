@@ -116,7 +116,9 @@ class Mouse:
         return False
 
     def _drain(self):
-        while select.select([self.fd], [], [], 0)[0]:
+        for _ in range(64):
+            if not select.select([self.fd], [], [], 0)[0]:
+                break
             try:
                 d = os.read(self.fd, 64)
             except BlockingIOError:
