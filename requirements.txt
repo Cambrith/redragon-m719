@@ -1,0 +1,3 @@
+# Linux uses the built-in kernel hidraw interface with zero extra Python packages.
+# Windows and macOS use hidapi to access USB HID vendor collections (0xFF02).
+hidapi>=0.14.0; sys_platform != "linux"

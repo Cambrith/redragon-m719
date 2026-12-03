@@ -1,39 +1,119 @@
-"""Detecção de ambiente gráfico e abstrações multiplataforma (Linux / futuro Windows)."""
+"""Detecção de ambiente gráfico e abstrações multiplataforma (Linux / Windows / macOS)."""
 import os
+import plistlib
 import shutil
 import subprocess
 import sys
 
-AUTOSTART_LINUX = os.path.expanduser("~/.config/autostart/br.local.RedragonM719.desktop")
-DESKTOP_LINUX = os.path.expanduser("~/.local/share/applications/br.local.RedragonM719.desktop")
+APP_ID = "br.local.RedragonM719"
+APP_NAME = "InvaderControl"
+
+AUTOSTART_LINUX = os.path.expanduser(f"~/.config/autostart/{APP_ID}.desktop")
+DESKTOP_LINUX = os.path.expanduser(f"~/.local/share/applications/{APP_ID}.desktop")
+LAUNCHAGENT_MAC = os.path.expanduser(f"~/Library/LaunchAgents/{APP_ID}.plist")
+WIN_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+_LINUX_DE_MOUSE = (
+    ("kde", ("kde", "plasma"), [["kcmshell6", "kcm_mouse"], ["kcmshell5", "kcm_mouse"], ["systemsettings", "kcm_mouse"]]),
+    ("gnome", ("gnome", "ubuntu", "pop", "budgie", "zorin"), [["gnome-control-center", "mouse"]]),
+    ("xfce", ("xfce",), [["xfce4-mouse-settings"]]),
+    ("cinnamon", ("cinnamon",), [["cinnamon-settings", "mouse"]]),
+    ("mate", ("mate",), [["mate-mouse-properties"]]),
+    ("lxqt", ("lxqt",), [["lxqt-config-input"]]),
+    ("cosmic", ("cosmic",), [["cosmic-settings", "mouse"], ["cosmic-settings"]]),
+    ("pantheon", ("pantheon", "elementary"), [["io.elementary.settings", "settings://input/mouse"], ["switchboard", "settings://input/mouse"]]),
+    ("deepin", ("deepin", "dde"), [["dde-control-center", "-m", "mouse"]]),
+)
+
+
+def _repo_native_dir():
+    return os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+
+def config_dir(platform_override=None) -> str:
+    """Diretório de preferências do usuário preservando o caminho legado no Linux."""
+    plat = platform_override if platform_override is not None else sys.platform
+    if plat == "win32":
+        base = os.environ.get("APPDATA") or os.path.expanduser(r"~\AppData\Roaming")
+        return os.path.join(base, APP_NAME)
+    if plat == "darwin":
+        return os.path.expanduser(f"~/Library/Application Support/{APP_NAME}")
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    return os.path.join(base, "redragon-m719")
+
+
+def data_dir(platform_override=None) -> str:
+    """Diretório de dados e backups do mouse preservando o caminho legado no Linux."""
+    plat = platform_override if platform_override is not None else sys.platform
+    if plat == "win32":
+        base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or os.path.expanduser(r"~\AppData\Local")
+        return os.path.join(base, APP_NAME)
+    if plat == "darwin":
+        return os.path.expanduser(f"~/Library/Application Support/{APP_NAME}")
+    base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    return os.path.join(base, "redragon-m719")
 
 
 def _launch(cmd):
+    kwargs = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    if sys.platform == "win32":
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
-        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen(cmd, **kwargs)
         return True
     except OSError:
         return False
 
 
-def _launch_any(cmds):
+def _launch_any(cmds, which_fn=shutil.which):
     for cmd in cmds:
-        if shutil.which(cmd[0]) and _launch(cmd):
+        if which_fn(cmd[0]) and _launch(cmd):
             return True
     return False
 
 
-def detect_mouse_settings(desktop_override=None):
+def _open_windows_mouse():
+    startfile = getattr(os, "startfile", None)
+    if startfile is not None:
+        try:
+            startfile("ms-settings:mousetouchpad")
+            return True
+        except OSError:
+            pass
+    return (
+        _launch(["cmd", "/c", "start", "", "ms-settings:mousetouchpad"])
+        or _launch(["control", "main.cpl"])
+    )
+
+
+def detect_mouse_settings(desktop_override=None, platform_override=None, which_fn=None):
     """Detecta o painel de configurações de mouse do sistema operacional/DE atual.
 
-    Devolve dict {"label_key": ..., "sub_key": ..., "open": callable} ou None.
+    Devolve dict {"label_key", "sub_key", "open", "env", "cmds"} ou None.
     """
-    if desktop_override is None and sys.platform == "win32":
+    plat = platform_override if platform_override is not None else sys.platform
+    which = which_fn or shutil.which
+
+    if plat == "win32" and desktop_override is None:
         return {
-            "label_key": "set.sys.mouse.windows",
+            "env": "windows",
+            "cmds": [["ms-settings:mousetouchpad"], ["control", "main.cpl"]],
+            "label_key": "set.sys.mouse",
             "sub_key": "set.sys.mouse_sub",
-            "open": lambda: _launch(["cmd", "/c", "start", "ms-settings:mousetouchpad"])
-            or _launch(["control", "main.cpl"]),
+            "open": _open_windows_mouse,
+        }
+
+    if plat == "darwin" and desktop_override is None:
+        cmds = [
+            ["open", "x-apple.systempreferences:com.apple.Mouse-Settings.extension"],
+            ["open", "/System/Library/PreferencePanes/Mouse.prefPane"],
+        ]
+        return {
+            "env": "macos",
+            "cmds": cmds,
+            "label_key": "set.sys.mouse",
+            "sub_key": "set.sys.mouse_sub",
+            "open": lambda: _launch(cmds[0]) or _launch(cmds[1]),
         }
 
     de = (
@@ -42,65 +122,47 @@ def detect_mouse_settings(desktop_override=None):
         else f"{os.environ.get('XDG_CURRENT_DESKTOP', '')} {os.environ.get('DESKTOP_SESSION', '')}"
     ).lower()
 
-    if "kde" in de or "plasma" in de:
-        cmds = [["kcmshell6", "kcm_mouse"], ["systemsettings", "kcm_mouse"]]
-        if any(shutil.which(c[0]) for c in cmds):
+    for env_id, tokens, cmds in _LINUX_DE_MOUSE:
+        if any(tok in de for tok in tokens) and any(which(c[0]) for c in cmds):
             return {
-                "label_key": "set.sys.mouse.plasma",
+                "env": env_id,
+                "cmds": cmds,
+                "label_key": "set.sys.mouse",
                 "sub_key": "set.sys.mouse_sub",
-                "open": lambda: _launch_any(cmds),
-            }
-
-    if any(k in de for k in ("gnome", "ubuntu", "pop", "budgie")):
-        if shutil.which("gnome-control-center"):
-            return {
-                "label_key": "set.sys.mouse.gnome",
-                "sub_key": "set.sys.mouse_sub",
-                "open": lambda: _launch(["gnome-control-center", "mouse"]),
-            }
-
-    if "xfce" in de:
-        if shutil.which("xfce4-mouse-settings"):
-            return {
-                "label_key": "set.sys.mouse.xfce",
-                "sub_key": "set.sys.mouse_sub",
-                "open": lambda: _launch(["xfce4-mouse-settings"]),
-            }
-
-    if "cinnamon" in de:
-        if shutil.which("cinnamon-settings"):
-            return {
-                "label_key": "set.sys.mouse.cinnamon",
-                "sub_key": "set.sys.mouse_sub",
-                "open": lambda: _launch(["cinnamon-settings", "mouse"]),
-            }
-
-    if "mate" in de:
-        if shutil.which("mate-mouse-properties"):
-            return {
-                "label_key": "set.sys.mouse.mate",
-                "sub_key": "set.sys.mouse_sub",
-                "open": lambda: _launch(["mate-mouse-properties"]),
-            }
-
-    if "lxqt" in de:
-        if shutil.which("lxqt-config-input"):
-            return {
-                "label_key": "set.sys.mouse.lxqt",
-                "sub_key": "set.sys.mouse_sub",
-                "open": lambda: _launch(["lxqt-config-input"]),
+                "open": lambda cmds=cmds, which=which: _launch_any(cmds, which),
             }
 
     return None
 
 
-def autostart_supported() -> bool:
-    return sys.platform.startswith("linux")
+def _windows_autostart_cmd() -> str:
+    exe_dir = os.path.dirname(os.path.abspath(sys.executable))
+    pyw_exe = os.path.join(exe_dir, "pythonw.exe")
+    runner = pyw_exe if os.path.exists(pyw_exe) else sys.executable
+    native_dir = _repo_native_dir()
+    script_pyw = os.path.join(native_dir, "run.pyw")
+    script = script_pyw if os.path.exists(script_pyw) else os.path.join(native_dir, "run.py")
+    return f'"{runner}" "{script}"'
+
+
+def autostart_supported(platform_override=None) -> bool:
+    plat = platform_override if platform_override is not None else sys.platform
+    return plat.startswith("linux") or plat in ("win32", "darwin")
 
 
 def autostart_enabled() -> bool:
     if not autostart_supported():
         return False
+    if sys.platform == "win32":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, WIN_RUN_KEY, 0, winreg.KEY_READ) as key:
+                val, _ = winreg.QueryValueEx(key, APP_NAME)
+                return bool(val)
+        except OSError:
+            return False
+    if sys.platform == "darwin":
+        return os.path.exists(LAUNCHAGENT_MAC)
     return os.path.exists(AUTOSTART_LINUX)
 
 
@@ -108,17 +170,60 @@ def set_autostart(enabled: bool) -> tuple[bool, str | None]:
     """Ativa/desativa inicialização automática. Retorna (ok, erro_key_ou_msg)."""
     if not autostart_supported():
         return False, None
+
+    if sys.platform == "win32":
+        try:
+            import winreg
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, WIN_RUN_KEY) as key:
+                if enabled:
+                    winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, _windows_autostart_cmd())
+                else:
+                    try:
+                        winreg.DeleteValue(key, APP_NAME)
+                    except FileNotFoundError:
+                        pass
+            return True, None
+        except OSError as e:
+            return False, str(e)
+
+    if sys.platform == "darwin":
+        try:
+            if enabled:
+                os.makedirs(os.path.dirname(LAUNCHAGENT_MAC), exist_ok=True)
+                run_py = os.path.join(_repo_native_dir(), "run.py")
+                payload = {
+                    "Label": APP_ID,
+                    "ProgramArguments": [sys.executable, run_py],
+                    "RunAtLoad": True,
+                }
+                with open(LAUNCHAGENT_MAC, "wb") as fh:
+                    plistlib.dump(payload, fh)
+            elif os.path.exists(LAUNCHAGENT_MAC):
+                os.remove(LAUNCHAGENT_MAC)
+            return True, None
+        except OSError as e:
+            return False, str(e)
+
     try:
         if enabled:
             os.makedirs(os.path.dirname(AUTOSTART_LINUX), exist_ok=True)
-            src = DESKTOP_LINUX
-            if os.path.exists(src):
-                with open(src, encoding="utf-8") as fh:
+            if os.path.exists(DESKTOP_LINUX):
+                with open(DESKTOP_LINUX, encoding="utf-8") as fh:
                     txt = fh.read()
-                with open(AUTOSTART_LINUX, "w", encoding="utf-8") as fh:
-                    fh.write(txt.replace("StartupNotify=true", "StartupNotify=false"))
-                return True, None
-            return False, "set.sys.autostart_missing"
+                txt = txt.replace("StartupNotify=true", "StartupNotify=false")
+            else:
+                run_py = os.path.join(_repo_native_dir(), "run.py")
+                txt = (
+                    "[Desktop Entry]\n"
+                    "Type=Application\n"
+                    "Name=Invader Control\n"
+                    f"Exec={sys.executable} {run_py}\n"
+                    "Terminal=false\n"
+                    "StartupNotify=false\n"
+                )
+            with open(AUTOSTART_LINUX, "w", encoding="utf-8") as fh:
+                fh.write(txt)
+            return True, None
         if os.path.exists(AUTOSTART_LINUX):
             os.remove(AUTOSTART_LINUX)
         return True, None

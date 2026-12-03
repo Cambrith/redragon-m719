@@ -1,20 +1,26 @@
-"""Protocolo HID do Redragon M719-WL (receptor 3554:F5D5 / cabo 3554:F55E).
+"""Protocolo HID do Redragon Invader Pro M719RGB-PRO V2 (receptor 3554:F5D5 / cabo 3554:F55E).
 
-Reimplementado a partir da engenharia reversa do app original (hidusb32.dll):
-pacote de 17 bytes no relatório ID 8 (coleção vendor 0xff02):
+Reimplementado a partir da engenharia reversa do aplicativo original (hidusb32.dll):
+pacote de 17 bytes no relatório ID 8 (coleção vendor 0xFF02):
     [0x08][cmd][0][addrH][addrL][len][dados<=10 em 6..15][chk]
     chk = (0x55 - soma(bytes 0..15)) & 0xFF
+
+Transporte multiplataforma:
+  - Linux: /dev/hidraw* nativo (zero dependências extras)
+  - Windows / macOS: hidapi (`pip install hidapi`)
 """
 import glob
 import os
 import select
+import sys
 import threading
 import time
 
 from .i18n import tr
 
 VID = 0x3554
-PIDS = (0xF5D5, 0xF55E)  # receptor sem fio, mouse por cabo
+PIDS = (0xF5D5, 0xF55E)  # receptor sem fio, mouse por cabo USB-C
+VENDOR_USAGE_PAGE = 0xFF02
 REPORT_ID = 0x08
 FLASH_SIZE = 0x1B00
 CHUNK = 10
@@ -47,8 +53,16 @@ class DeviceError(Exception):
     pass
 
 
+def _import_hidapi():
+    try:
+        import hid
+        return hid
+    except ImportError:
+        return None
+
+
 def _has_vendor_report8(descriptor: bytes) -> bool:
-    """True se o descritor HID declara Report ID 8 (colecao vendor)."""
+    """True se o descritor HID declara Report ID 8 (coleção vendor)."""
     i = 0
     while i < len(descriptor):
         h = descriptor[i]
@@ -59,12 +73,13 @@ def _has_vendor_report8(descriptor: bytes) -> bool:
     return False
 
 
-def find_hidraw():
+def _find_linux_hidraw():
     """Procura /dev/hidrawN com VID 3554 e Report ID 8, priorizando cabo USB-C (0xF55E)."""
     found = []
     for sysdir in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
         try:
-            uevent = open(os.path.join(sysdir, "device/uevent")).read().upper()
+            with open(os.path.join(sysdir, "device/uevent"), encoding="utf-8", errors="ignore") as fh:
+                uevent = fh.read().upper()
             ids = [l for l in uevent.splitlines() if l.startswith("HID_ID=")]
             if not ids:
                 continue
@@ -72,7 +87,8 @@ def find_hidraw():
             pid_i = int(pid, 16)
             if int(vid, 16) != VID or pid_i not in PIDS:
                 continue
-            desc = open(os.path.join(sysdir, "device/report_descriptor"), "rb").read()
+            with open(os.path.join(sysdir, "device/report_descriptor"), "rb") as fh:
+                desc = fh.read()
             if _has_vendor_report8(desc):
                 found.append(("/dev/" + os.path.basename(sysdir), pid_i))
         except OSError:
@@ -83,28 +99,197 @@ def find_hidraw():
     return found[0]
 
 
-class Mouse:
-    def __init__(self, path=None):
-        self.path, self.pid = (path, None) if path else find_hidraw()
-        if not self.path:
-            raise DeviceError(tr("err.not_found"))
-        self.fd = None
-        self.lock = threading.RLock()
-        self.last_input = []  # relatorios ID != 8 (movimento etc.), ignorados
-        self.notices = []     # avisos do mouse (cmd 0x0A): bits do primeiro byte de dados
+def _find_hidapi_device(hid_mod=None):
+    """Procura a coleção vendor (0xFF02) do dispositivo via hidapi (Windows / macOS)."""
+    if hid_mod is None:
+        hid_mod = _import_hidapi()
+    if hid_mod is None:
+        raise DeviceError(tr("err.hidapi_missing"))
 
-    # --- conexao -----------------------------------------------------------
+    try:
+        entries = list(hid_mod.enumerate(VID, 0))
+    except TypeError:
+        entries = []
+        for pid in PIDS:
+            entries.extend(hid_mod.enumerate(VID, pid))
+
+    candidates = [e for e in entries if e.get("product_id") in PIDS and e.get("path")]
+    if not candidates:
+        return None, None
+
+    vendor = [e for e in candidates if e.get("usage_page") == VENDOR_USAGE_PAGE]
+    if not vendor:
+        # Fallback caso o backend não preencha usage_page em alguma versão do SO
+        vendor = [e for e in candidates if e.get("interface_number") in (1, 2)] or candidates
+
+    vendor.sort(key=lambda e: 0 if e.get("product_id") == 0xF55E else 1)
+    top = vendor[0]
+    return top["path"], top["product_id"]
+
+
+def find_hidraw(platform_override=None, hid_mod=None):
+    """Localiza o dispositivo/receptor (priorizando cabo USB-C 0xF55E).
+
+    No Linux usa /dev/hidraw*; no Windows e macOS usa hidapi.
+    """
+    plat = platform_override if platform_override is not None else sys.platform
+    if plat.startswith("linux"):
+        path, pid = _find_linux_hidraw()
+        if path or _import_hidapi() is None:
+            return path, pid
+    return _find_hidapi_device(hid_mod=hid_mod)
+
+
+find_device = find_hidraw
+
+
+class _HidrawTransport:
+    """Transporte nativo Linux via /dev/hidraw*."""
+
+    def __init__(self, path):
+        self.path = path
+        self.fd = None
+
     def open(self):
         try:
             self.fd = os.open(self.path, os.O_RDWR | os.O_NONBLOCK)
         except PermissionError as e:
             raise DeviceError(tr("err.permission", path=self.path)) from e
-        return self
 
     def close(self):
         if self.fd is not None:
-            os.close(self.fd)
-            self.fd = None
+            try:
+                os.close(self.fd)
+            finally:
+                self.fd = None
+
+    def write(self, packet: bytes):
+        os.write(self.fd, packet)
+
+    def read_nowait(self, size: int = 64):
+        try:
+            d = os.read(self.fd, size)
+            return d if d else None
+        except BlockingIOError:
+            return None
+
+    def wait_readable(self, timeout: float) -> bool:
+        if timeout <= 0 or self.fd is None:
+            return False
+        return bool(select.select([self.fd], [], [], timeout)[0])
+
+
+class _HidapiTransport:
+    """Transporte multiplataforma via hidapi (Windows / macOS / fallback Linux)."""
+
+    def __init__(self, path, hid_mod=None):
+        self.path = path
+        self.hid_mod = hid_mod
+        self.dev = None
+
+    def open(self):
+        hid_mod = self.hid_mod or _import_hidapi()
+        if hid_mod is None:
+            raise DeviceError(tr("err.hidapi_missing"))
+        path = self.path
+        if hasattr(hid_mod, "device"):
+            dev = hid_mod.device()
+            bpath = path.encode("utf-8") if isinstance(path, str) else path
+            try:
+                dev.open_path(bpath)
+            except TypeError:
+                spath = path.decode("utf-8", errors="ignore") if isinstance(path, (bytes, bytearray)) else path
+                dev.open_path(spath)
+            except OSError as e:
+                raise DeviceError(tr("err.device_access", e=e)) from e
+            dev.set_nonblocking(1)
+            self.dev = dev
+        elif hasattr(hid_mod, "Device"):
+            try:
+                dev = hid_mod.Device(path=path)
+            except OSError as e:
+                raise DeviceError(tr("err.device_access", e=e)) from e
+            dev.nonblocking = True
+            self.dev = dev
+        else:
+            raise DeviceError(tr("err.hidapi_missing"))
+
+    def close(self):
+        if self.dev is not None:
+            try:
+                self.dev.close()
+            finally:
+                self.dev = None
+
+    def write(self, packet: bytes):
+        if self.dev is None:
+            raise OSError("Device closed")
+        try:
+            n = self.dev.write(packet)
+            if isinstance(n, int) and n < 0:
+                raise OSError("HID write failed")
+        except (ValueError, RuntimeError) as e:
+            raise OSError(str(e)) from e
+
+    def read_nowait(self, size: int = 64):
+        if self.dev is None:
+            return None
+        try:
+            d = self.dev.read(size)
+        except (ValueError, RuntimeError) as e:
+            raise OSError(str(e)) from e
+        if not d:
+            return None
+        raw = bytes(d)
+        # Alguns drivers no macOS podem entregar apenas os 16 bytes sem o Report ID 0x08 na frente
+        if len(raw) == 16 and raw[0] != REPORT_ID:
+            cand = bytes([REPORT_ID]) + raw
+            if cand[16] == checksum(cand):
+                return cand
+        return raw
+
+    def wait_readable(self, timeout: float) -> bool:
+        if timeout <= 0 or self.dev is None:
+            return False
+        time.sleep(min(0.004, timeout))
+        return True
+
+
+class Mouse:
+    def __init__(self, path=None, hid_mod=None, platform_override=None):
+        if path is not None:
+            self.path, self.pid = path, None
+        else:
+            self.path, self.pid = find_hidraw(platform_override=platform_override, hid_mod=hid_mod)
+        if not self.path:
+            raise DeviceError(tr("err.not_found"))
+        self._hid_mod = hid_mod
+        self._plat = platform_override if platform_override is not None else sys.platform
+        self._transport = None
+        self.lock = threading.RLock()
+        self.last_input = []  # relatórios ID != 8 (movimento etc.), ignorados
+        self.notices = []     # avisos do mouse (cmd 0x0A): bits do primeiro byte de dados
+
+    @property
+    def fd(self):
+        return getattr(self._transport, "fd", None)
+
+    # --- conexão -----------------------------------------------------------
+    def open(self):
+        use_hidraw = (
+            self._plat.startswith("linux")
+            and isinstance(self.path, str)
+            and self.path.startswith("/dev/hidraw")
+        )
+        t = _HidrawTransport(self.path) if use_hidraw else _HidapiTransport(self.path, self._hid_mod)
+        t.open()
+        self._transport = t
+        return self
+
+    def close(self):
+        if self._transport is not None:
+            self._transport.close()
+            self._transport = None
 
     def __enter__(self):
         return self.open()
@@ -112,9 +297,9 @@ class Mouse:
     def __exit__(self, *a):
         self.close()
 
-    # --- transferencia -----------------------------------------------------
+    # --- transferência -----------------------------------------------------
     def _note(self, d):
-        """Guarda avisos de mudanca de status do mouse (cmd 0x0A)."""
+        """Guarda avisos de mudança de status do mouse (cmd 0x0A)."""
         if len(d) >= 17 and d[0] == REPORT_ID and d[1] == 0x0A and d[16] == checksum(d):
             self.notices.append(d[6])
             return True
@@ -123,29 +308,29 @@ class Mouse:
     def _drain(self):
         deadline = time.monotonic() + 0.025
         for _ in range(512):
-            if time.monotonic() >= deadline:
+            if time.monotonic() >= deadline or self._transport is None:
                 break
-            try:
-                d = os.read(self.fd, 64)
-            except BlockingIOError:
+            d = self._transport.read_nowait(64)
+            if d is None:
                 break
             self._note(d)
 
     def poll_notices(self, timeout=0.0):
-        """Le o que o mouse mandou sozinho e devolve a lista de avisos (bits)."""
+        """Lê avisos assíncronos enviados pelo mouse e devolve a lista de bits."""
         with self.lock:
+            if self._transport is None:
+                return []
             end = time.monotonic() + timeout
             while True:
                 for _ in range(512):
-                    try:
-                        d = os.read(self.fd, 64)
-                    except BlockingIOError:
+                    d = self._transport.read_nowait(64)
+                    if d is None:
                         break
                     self._note(d)
                 rem = end - time.monotonic()
                 if rem <= 0:
                     break
-                select.select([self.fd], [], [], rem)
+                self._transport.wait_readable(rem)
             out, self.notices = self.notices, []
             return out
 
@@ -153,29 +338,33 @@ class Mouse:
         """Envia 1 pacote e devolve a resposta (17 bytes, ID 8) do mesmo cmd."""
         check_addr = packet[1] in (CMD["READ_FLASH"], CMD["WRITE_FLASH"])
         with self.lock:
+            if self._transport is None:
+                raise OSError("Device closed")
             for _ in range(retries):
                 self._drain()
-                os.write(self.fd, packet)
+                self._transport.write(packet)
                 end = time.monotonic() + timeout
                 while time.monotonic() < end:
-                    rem = max(0.0, min(0.05, end - time.monotonic()))
-                    if not select.select([self.fd], [], [], rem)[0]:
-                        continue
+                    got_any = False
                     for _ in range(512):
-                        try:
-                            d = os.read(self.fd, 64)
-                        except BlockingIOError:
+                        d = self._transport.read_nowait(64)
+                        if d is None:
                             break
+                        got_any = True
                         if self._note(d) and packet[1] != 0x0A:
                             continue
                         if len(d) >= 17 and d[0] == REPORT_ID and d[1] == packet[1] and d[16] == checksum(d):
                             if check_addr and d[3:6] != packet[3:6]:
                                 continue
-                            time.sleep(0.008)  # o app original espera 8 ms
+                            time.sleep(0.008)  # intervalo de segurança usado pelo app original
                             return d
                         if d and d[0] != REPORT_ID:
                             self.last_input.append(d)
                             del self.last_input[:-8]
+                    if not got_any:
+                        rem = max(0.0, min(0.05, end - time.monotonic()))
+                        if rem > 0:
+                            self._transport.wait_readable(rem)
             raise DeviceError(tr("err.no_response", cmd=f"{packet[1]:#x}"))
 
     # --- comandos ----------------------------------------------------------
@@ -206,7 +395,7 @@ class Mouse:
         return bytes(out)
 
     def write_flash(self, addr, data):
-        """Grava `data` na flash em blocos de ate 10 bytes (cmd 7) e confere."""
+        """Grava `data` na flash em blocos de até 10 bytes (cmd 7) e verifica."""
         data = bytes(data)
         pos = 0
         while pos < len(data):
@@ -231,7 +420,7 @@ class Mouse:
         return bool(d[6])
 
     def long_range(self):
-        """Modo de longo alcance (so sem fio): True/False."""
+        """Modo de longo alcance (somente receptor sem fio): True/False."""
         d = self.xfer(make_packet(CMD["GET_LONG_RANGE"]))
         return bool(d[6])
 

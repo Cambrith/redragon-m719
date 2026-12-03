@@ -1,7 +1,9 @@
-"""Tabelas de teclas: evdev -> HID e funcoes dos botoes (do arquivo de idioma original)."""
+"""Tabelas de teclas: evdev / Gdk.KEY_* -> HID e funções dos botões."""
+import sys
+
 from .i18n import tr
 
-# evdev keycode (GTK hardware keycode - 8) -> uso HID (pagina de teclado)
+# evdev keycode (GTK hardware keycode - 8 no Linux) -> uso HID (página de teclado)
 EVDEV_TO_HID = {
     1: 0x29, 2: 0x1E, 3: 0x1F, 4: 0x20, 5: 0x21, 6: 0x22, 7: 0x23, 8: 0x24, 9: 0x25, 10: 0x26, 11: 0x27,
     12: 0x2D, 13: 0x2E, 14: 0x2A, 15: 0x2B, 16: 0x14, 17: 0x1A, 18: 0x08, 19: 0x15, 20: 0x17, 21: 0x1C,
@@ -14,8 +16,122 @@ EVDEV_TO_HID = {
     55: 0x55, 74: 0x56, 78: 0x57, 96: 0x58, 79: 0x59, 80: 0x5A, 81: 0x5B, 75: 0x5C, 76: 0x5D, 77: 0x5E,
     71: 0x5F, 72: 0x60, 73: 0x61, 82: 0x62, 83: 0x63,
 }
-# modificadores: evdev -> mascara HID
+# modificadores: evdev -> máscara HID
 EVDEV_MOD = {29: 0x01, 42: 0x02, 56: 0x04, 125: 0x08, 97: 0x10, 54: 0x20, 100: 0x40, 126: 0x80}
+
+_GDK_KEYVAL_TO_HID = None
+_GDK_KEYVAL_TO_MOD = None
+
+
+def _init_gdk_maps():
+    global _GDK_KEYVAL_TO_HID, _GDK_KEYVAL_TO_MOD
+    if _GDK_KEYVAL_TO_HID is not None:
+        return _GDK_KEYVAL_TO_HID, _GDK_KEYVAL_TO_MOD
+
+    import gi
+    gi.require_version("Gdk", "4.0")
+    from gi.repository import Gdk
+
+    kv_hid = {}
+    for i, ch in enumerate("abcdefghijklmnopqrstuvwxyz"):
+        kv_hid[getattr(Gdk, f"KEY_{ch}")] = 0x04 + i
+        kv_hid[getattr(Gdk, f"KEY_{ch.upper()}")] = 0x04 + i
+
+    digits = [
+        ("1", "exclam", 0x1E), ("2", "at", 0x1F), ("3", "numbersign", 0x20),
+        ("4", "dollar", 0x21), ("5", "percent", 0x22), ("6", "asciicircum", 0x23),
+        ("7", "ampersand", 0x24), ("8", "asterisk", 0x25), ("9", "parenleft", 0x26),
+        ("0", "parenright", 0x27),
+    ]
+    for d_name, s_name, hid in digits:
+        kv_hid[getattr(Gdk, f"KEY_{d_name}")] = hid
+        kv_hid[getattr(Gdk, f"KEY_{s_name}")] = hid
+
+    for i in range(1, 13):
+        kv_hid[getattr(Gdk, f"KEY_F{i}")] = 0x3A + (i - 1)
+
+    named = [
+        ("Return", 0x28), ("Escape", 0x29), ("BackSpace", 0x2A), ("Tab", 0x2B),
+        ("ISO_Left_Tab", 0x2B), ("space", 0x2C),
+        ("minus", 0x2D), ("underscore", 0x2D),
+        ("equal", 0x2E), ("plus", 0x2E),
+        ("bracketleft", 0x2F), ("braceleft", 0x2F),
+        ("bracketright", 0x30), ("braceright", 0x30),
+        ("backslash", 0x31), ("bar", 0x31),
+        ("semicolon", 0x33), ("colon", 0x33),
+        ("apostrophe", 0x34), ("quotedbl", 0x34),
+        ("grave", 0x35), ("asciitilde", 0x35),
+        ("comma", 0x36), ("less", 0x36),
+        ("period", 0x37), ("greater", 0x37),
+        ("slash", 0x38), ("question", 0x38),
+        ("Caps_Lock", 0x39),
+        ("Print", 0x46), ("Sys_Req", 0x46),
+        ("Scroll_Lock", 0x47),
+        ("Pause", 0x48), ("Break", 0x48),
+        ("Insert", 0x49), ("Home", 0x4A), ("Page_Up", 0x4B), ("Prior", 0x4B),
+        ("Delete", 0x4C), ("End", 0x4D), ("Page_Down", 0x4E), ("Next", 0x4E),
+        ("Right", 0x4F), ("Left", 0x50), ("Down", 0x51), ("Up", 0x52),
+        ("Num_Lock", 0x53),
+        ("KP_Divide", 0x54), ("KP_Multiply", 0x55), ("KP_Subtract", 0x56),
+        ("KP_Add", 0x57), ("KP_Enter", 0x58),
+        ("KP_1", 0x59), ("KP_End", 0x59),
+        ("KP_2", 0x5A), ("KP_Down", 0x5A),
+        ("KP_3", 0x5B), ("KP_Page_Down", 0x5B),
+        ("KP_4", 0x5C), ("KP_Left", 0x5C),
+        ("KP_5", 0x5D), ("KP_Begin", 0x5D),
+        ("KP_6", 0x5E), ("KP_Right", 0x5E),
+        ("KP_7", 0x5F), ("KP_Home", 0x5F),
+        ("KP_8", 0x60), ("KP_Up", 0x60),
+        ("KP_9", 0x61), ("KP_Page_Up", 0x61),
+        ("KP_0", 0x62), ("KP_Insert", 0x62),
+        ("KP_Decimal", 0x63), ("KP_Delete", 0x63),
+    ]
+    for gname, hid in named:
+        val = getattr(Gdk, f"KEY_{gname}", None)
+        if val is not None:
+            kv_hid[val] = hid
+
+    kv_mod = {}
+    mods = [
+        ("Control_L", 0x01), ("Shift_L", 0x02), ("Alt_L", 0x04), ("Super_L", 0x08), ("Meta_L", 0x08),
+        ("Control_R", 0x10), ("Shift_R", 0x20), ("Alt_R", 0x40), ("ISO_Level3_Shift", 0x40),
+        ("Super_R", 0x80), ("Meta_R", 0x80),
+    ]
+    for gname, mask in mods:
+        val = getattr(Gdk, f"KEY_{gname}", None)
+        if val is not None:
+            kv_mod[val] = mask
+
+    _GDK_KEYVAL_TO_HID = kv_hid
+    _GDK_KEYVAL_TO_MOD = kv_mod
+    return kv_hid, kv_mod
+
+
+# tipos de evento de macro (nibble baixo do byte 0)
+EV_MODIFIER, EV_KEY, EV_MOUSE, EV_DELAY = 0, 1, 4, 0xF
+
+
+def gtk_key_to_hid(keyval, keycode, platform_override=None):
+    """Converte evento GTK (keyval, keycode) para (EV_MODIFIER | EV_KEY, codigo_hid).
+
+    No Linux usa evdev (keycode - 8) com fallback por keyval;
+    no Windows e macOS usa diretamente Gdk.KEY_* keyval (independente de driver).
+    """
+    plat = platform_override if platform_override is not None else sys.platform
+    if plat.startswith("linux") and keycode is not None:
+        ev = keycode - 8
+        if ev in EVDEV_MOD:
+            return EV_MODIFIER, EVDEV_MOD[ev]
+        if ev in EVDEV_TO_HID:
+            return EV_KEY, EVDEV_TO_HID[ev]
+
+    kv_hid, kv_mod = _init_gdk_maps()
+    if keyval in kv_mod:
+        return EV_MODIFIER, kv_mod[keyval]
+    if keyval in kv_hid:
+        return EV_KEY, kv_hid[keyval]
+    return None
+
 
 _LETTERS = "abcdefghijklmnopqrstuvwxyz"
 _HID_STATIC = {0x04 + i: c.upper() for i, c in enumerate(_LETTERS)}
@@ -29,9 +145,6 @@ _HID_STATIC.update({
     0x50: "←", 0x51: "↓", 0x52: "↑", 0x53: "NumLock",
 })
 _HID_STATIC.update({0x3A + i: f"F{i + 1}" for i in range(12)})
-
-# tipos de evento de macro (nibble baixo do byte 0)
-EV_MODIFIER, EV_KEY, EV_MOUSE, EV_DELAY = 0, 1, 4, 0xF
 _MOUSE_KEYS = {1: "fn.left", 2: "fn.right", 4: "fn.middle", 8: "fn.back", 16: "fn.forward"}
 
 

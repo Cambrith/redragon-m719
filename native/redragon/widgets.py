@@ -65,8 +65,6 @@ window.layout-compact .rd-tabs button {{ padding: 5px 10px; }}
 .mouse-footer-num {{ border-radius: 999px; min-width: 26px; min-height: 26px; font-weight: 800;
     font-size: 12px; background: {RED}; color: #fff; }}
 .mouse-footer-name {{ font-weight: 700; font-size: 13.5px; color: #f2f2f4; }}
-.mouse-footer-tag {{ font-size: 11px; font-weight: 700; letter-spacing: 0.6px; color: #8e8e9a;
-    background: alpha(#ffffff, .05); border-radius: 999px; padding: 3px 9px; }}
 .mouse-editor-slot {{ margin-top: 8px; }}
 
 .keynum {{ border-radius: 999px; min-width: 28px; min-height: 28px; font-weight: 800;
@@ -963,12 +961,8 @@ class MousePhoto(Gtk.Box):
         self.footer_name.add_css_class("mouse-footer-name")
         self.footer_name.set_hexpand(True)
         self.footer_name.set_ellipsize(3)  # Pango.EllipsizeMode.END
-        self.footer_tag = Gtk.Label(label="")
-        self.footer_tag.add_css_class("mouse-footer-tag")
-        self.footer_tag.set_valign(Gtk.Align.CENTER)
         footer.append(self.footer_num)
         footer.append(self.footer_name)
-        footer.append(self.footer_tag)
         self.append(footer)
         self._editor_slot = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self._editor_slot.add_css_class("mouse-editor-slot")
@@ -1029,7 +1023,6 @@ class MousePhoto(Gtk.Box):
         if match:
             self.footer_num.set_text(str(match[0]))
             self.footer_name.set_text(match[4])
-            self.footer_tag.set_text(tr("buttons.edit.title_n", n=match[0]))
 
     def set_selected(self, idx):
         changed = idx != self.sel
@@ -1278,3 +1271,86 @@ class SyncRing(Gtk.DrawingArea):
             cr.move_to(cx + 8, cy - 8)
             cr.line_to(cx - 8, cy + 8)
             cr.stroke()
+
+
+class MacroGlyph(Gtk.DrawingArea):
+    """Emblema vetorial minimalista de macro/teclas (independente de tema de ícones)."""
+
+    def __init__(self, size=56):
+        super().__init__()
+        self._size = int(size)
+        self.set_content_width(self._size)
+        self.set_content_height(self._size)
+        self.set_halign(Gtk.Align.CENTER)
+        self.set_valign(Gtk.Align.CENTER)
+        self.set_draw_func(self._draw)
+
+    def _draw(self, _area, cr, w, h):
+        s = min(w, h)
+        ox = (w - s) / 2.0
+        oy = (h - s) / 2.0
+        cr.save()
+        cr.translate(ox, oy)
+
+        # Fundo circular/arredondado escuro com borda sutil
+        pad = 2.0
+        box_s = s - 2 * pad
+        r = box_s * 0.26
+        _rounded_rect(cr, pad, pad, box_s, box_s, r)
+        cr.set_source_rgba(0.16, 0.16, 0.21, 0.95)
+        cr.fill_preserve()
+        cr.set_line_width(1.2)
+        cr.set_source_rgba(1.0, 1.0, 1.0, 0.10)
+        cr.stroke()
+
+        # Brilho sutil vermelho no topo esquerdo
+        glow = cairo.RadialGradient(s * 0.34, s * 0.34, 1.0, s * 0.5, s * 0.5, s * 0.52)
+        glow.add_color_stop_rgba(0.0, 1.0, 0.08, 0.06, 0.16)
+        glow.add_color_stop_rgba(1.0, 0.0, 0.0, 0.0, 0.0)
+        _rounded_rect(cr, pad, pad, box_s, box_s, r)
+        cr.set_source(glow)
+        cr.fill()
+
+        # Três teclas vetoriais estilizadas (linha superior de 2 teclas + barra inferior)
+        kw = s * 0.24
+        kh = s * 0.22
+        gap = s * 0.07
+        top_y = s * 0.25
+        left_x = s * 0.5 - kw - gap * 0.5
+        right_x = s * 0.5 + gap * 0.5
+        kr = max(2.0, s * 0.06)
+
+        # Tecla 1 (vermelho acento Redragon)
+        _rounded_rect(cr, left_x, top_y, kw, kh, kr)
+        cr.set_source_rgba(1.0, 0.10, 0.08, 0.22)
+        cr.fill_preserve()
+        cr.set_line_width(max(1.2, s * 0.03))
+        cr.set_source_rgba(1.0, 0.24, 0.22, 0.92)
+        cr.stroke()
+
+        # Tecla 2
+        _rounded_rect(cr, right_x, top_y, kw, kh, kr)
+        cr.set_source_rgba(0.24, 0.24, 0.30, 0.90)
+        cr.fill_preserve()
+        cr.set_source_rgba(0.84, 0.84, 0.90, 0.55)
+        cr.stroke()
+
+        # Tecla inferior (barra larga)
+        bw = kw * 2 + gap
+        bh = s * 0.20
+        bot_y = top_y + kh + gap
+        _rounded_rect(cr, left_x, bot_y, bw, bh, kr)
+        cr.set_source_rgba(0.22, 0.22, 0.28, 0.90)
+        cr.fill_preserve()
+        cr.set_source_rgba(0.84, 0.84, 0.90, 0.45)
+        cr.stroke()
+
+        # Detalhe interno da barra + ponto indicador
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_line_width(max(1.3, s * 0.032))
+        cr.set_source_rgba(0.92, 0.92, 0.96, 0.55)
+        cr.move_to(left_x + bw * 0.26, bot_y + bh * 0.5)
+        cr.line_to(left_x + bw * 0.74, bot_y + bh * 0.5)
+        cr.stroke()
+
+        cr.restore()

@@ -18,11 +18,12 @@ import time
 
 from gi.repository import GLib
 
+from . import platform_utils
 from .flash import Flash
 from .i18n import tr
 from .protocol import DeviceError, Mouse, find_hidraw
 
-BACKUP_DIR = os.path.expanduser("~/.local/share/redragon-m719")
+BACKUP_DIR = platform_utils.data_dir()
 POLL_S = 4.0      # bateria e presenca ao vivo (evita saturar o receptor 2.4G)
 SLEEP_MISSES = 3  # falhas consecutivas antes de considerar o mouse dormindo
 

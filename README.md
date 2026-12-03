@@ -3,10 +3,10 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-red.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
 [![GTK 4 + libadwaita](https://img.shields.io/badge/UI-GTK4%20%2B%20libadwaita-4a86cf.svg)](https://gnome.pages.gitlab.gnome.org/libadwaita/)
-[![Platform: Linux](https://img.shields.io/badge/Platform-Linux-1793d1.svg)](#requirements)
+[![Platform: Linux | Windows | macOS](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows%20%7C%20macOS-1793d1.svg)](#requirements)
 [![Languages: PT-BR / EN](https://img.shields.io/badge/Languages-PT--BR%20%7C%20EN-brightgreen.svg)](#features)
 
-**Invader Control** is a native **GTK4 + libadwaita** configurator for the **Redragon Invader Pro M719RGB-PRO V2** wireless gaming mouse on Linux, built from reverse engineering of the proprietary USB HID protocol (`hidraw`).
+**Invader Control** is a native cross-platform (**Linux, Windows, macOS**) **GTK4 + libadwaita** configurator for the **Redragon Invader Pro M719RGB-PRO V2** wireless gaming mouse, built from reverse engineering of the proprietary USB HID protocol (`hidraw` on Linux, `hidapi` on Windows & macOS).
 
 > **Português / English:** The application includes a complete **Português (Brasil)** and **English** interface with instant live switching in **Settings → System → Language** (`Ajustes → Sistema → Idioma`).
 
@@ -15,22 +15,22 @@
 ## Features
 
 - **Interactive Button Mapping (8 programmable buttons):**
-  - Clickable markers over the mouse layout following the official manual numbering (Left, Right, Wheel click, 3 side buttons, DPI+, DPI−).
-  - Supports mouse actions, keyboard shortcuts (up to 3 keys), media & browser keys, rapid fire (configurable repeat count and interval), DPI lock, polling-rate toggle, and onboard macros.
+  - High-resolution interactive mouse diagram with clickable markers following the official manual numbering (Left, Right, Scroll wheel, Rapid fire, Side forward/back, DPI+, DPI−).
+  - Supports mouse clicks, platform-independent keyboard shortcuts (up to 3 keys via `Gdk.KEY_*` + Linux `evdev`), media & browser keys, rapid fire (configurable repeat count and interval), DPI lock, polling-rate toggle, and onboard macros.
 - **Sensor & DPI Tuning:**
-  - Up to **8 DPI stages** (`100` to `16000` DPI) with individual LED color per stage and instant active-stage switching.
+  - Up to **8 DPI stages** (`100` to `16000` DPI) with individual LED color per stage (including a custom HSV/RGBA & palette picker) and instant active-stage switching.
   - Polling rate (`125` / `250` / `500` / `1000 Hz`), sensor power mode (`LP` / `HP` / `Wired`), Lift-Off Distance (`0.7` / `1` / `2 mm`), Ripple Control, Angle Snapping, Motion Sync, Peak Performance duration, and DPI indicator LED settings.
-- **Onboard Macros:**
-  - Up to **16 macros** stored directly in the mouse flash memory (up to 70 actions per macro).
-  - Live keyboard recording, custom/real-time delays, manual insertion of mouse clicks and delays, reordering, and deletion.
+- **Macro Studio (Onboard Flash):**
+  - Up to **16 macros** stored directly in onboard mouse flash memory (up to 70 actions per macro).
+  - Live keyboard recording (real-time or fixed delay), quick-insert toolbar for mouse clicks, keys, and delays, per-step delay editing, duplication, reordering, revert, and deletion.
 - **RGB Lighting:**
-  - 6 side LED strip effects, brightness and speed sliders, color picker + 14-color quick palette, RGB sliders, and *turn off lighting while moving* power-saving toggle.
-- **Live Telemetry & Safe Persistence:**
+  - 6 side LED strip effects, brightness and speed sliders, RGBA/HSV color picker + 14-color quick palette, RGB sliders, and *disable lighting during movement* power-saving toggle.
+- **Live Telemetry & Cross-Platform Integration:**
   - Real-time **battery percentage & voltage (mV)** tracking using a Li-ion discharge curve with smoothing in the header bar and Settings.
-  - Live synchronization when physical mouse buttons (e.g. DPI+ / DPI−) are pressed.
-  - Silent differential autosave (writes only modified flash ranges and verifies each write).
-  - Automatic factory backup on first connection (`~/.local/share/redragon-m719/flash-original.bin`) plus manual profile Export / Import.
-  - **2.4G Long-Range Mode**, button debounce tuning (`0–20 ms`), sleep timeout (`10 s` to `40 min`), and optional autostart on login.
+  - Live synchronization when physical mouse buttons (DPI+ / DPI−, Wheel + Side forward/back) are pressed.
+  - Silent differential autosave (writes only modified flash ranges and verifies every write).
+  - Automatic factory backup on first connection (`flash-original.bin`) plus manual profile Export / Import.
+  - **2.4G Long-Range Mode**, button debounce tuning (`0–20 ms`), sleep timeout (`10 s` to `40 min`), native autostart (`XDG autostart` on Linux, `HKCU\...\Run` on Windows, `LaunchAgents` on macOS), and one-click shortcut to your OS/desktop environment's system mouse settings (KDE Plasma, GNOME, XFCE, Cinnamon, MATE, LXQt, COSMIC, Pantheon, Deepin, Windows, macOS).
 - **Full PT-BR & EN Localization:**
   - Automatically follows your system locale on first launch and lets you switch live between **Português (Brasil)** and **English** at any time without restarting or disconnecting the mouse.
 
@@ -40,21 +40,22 @@
 
 | Connection Mode | USB `VID:PID` | HID Interface | Support |
 | --- | --- | --- | --- |
-| **2.4G Wireless Receiver** | `3554:F5D5` | `hidraw` (Report ID `0x08`, vendor `0xff02`) | Full (including Long-Range Mode) |
-| **USB-C Cable (Wired)** | `3554:F55E` | `hidraw` (Report ID `0x08`, vendor `0xff02`) | Full |
+| **2.4G Wireless Receiver** | `3554:F5D5` | Vendor collection `0xFF02` (Report ID `0x08`) | Full (including Long-Range Mode) |
+| **USB-C Cable (Wired)** | `3554:F55E` | Vendor collection `0xFF02` (Report ID `0x08`) | Full (prioritized when connected) |
 | **Bluetooth 5.1** | — | — | Usage only (mouse firmware does not expose configuration over BT) |
 
 ---
 
 ## Requirements
 
-- **Linux** with `hidraw` support
 - **Python 3.10+**
 - **GTK 4** (`gtk4`) and **libadwaita** (`libadwaita`)
-- **PyGObject** (`python-gobject`) and **PyCairo** (`pycairo`)
+- **PyGObject** and **PyCairo**
+- **Linux:** kernel `hidraw` support (no extra Python packages required)
+- **Windows / macOS:** `hidapi` (`pip install -r requirements.txt`)
 
 <details>
-<summary>Install dependencies by distribution</summary>
+<summary>Install dependencies on Linux</summary>
 
 - **Arch Linux / Manjaro:**
   ```bash
@@ -79,36 +80,74 @@
 
 ## Installation & Setup
 
-### 1. Clone the repository
+### Linux
 
-```bash
-git clone https://github.com/Cambrith/redragon-m719.git
-cd redragon-m719
-```
+1. Clone the repository and install the `udev` rule for non-root HID access:
+   ```bash
+   git clone https://github.com/Cambrith/redragon-m719.git
+   cd redragon-m719
+   sudo cp udev/70-redragon-m719.rules /etc/udev/rules.d/
+   sudo udevadm control --reload-rules
+   sudo udevadm trigger
+   ```
+   Unplug and reconnect the 2.4G receiver or USB-C cable afterward.
 
-### 2. Install the `udev` rule (non-root HID access)
+2. Launch the configurator:
+   ```bash
+   python3 native/run.py
+   ```
 
-```bash
-sudo cp udev/70-redragon-m719.rules /etc/udev/rules.d/
-sudo udevadm control --reload-rules
-sudo udevadm trigger
-```
+- Config path: `~/.config/redragon-m719/settings.json`
+- Backup path: `~/.local/share/redragon-m719/flash-original.bin`
 
-Unplug and reconnect the 2.4G receiver or USB-C cable afterward.
+### Windows (10 / 11 via MSYS2 UCRT64)
 
-### 3. Run the configurator
+1. Install [MSYS2](https://www.msys2.org/) (`C:\msys64`) and open the **MSYS2 UCRT64** shell.
+2. Clone the repository and run the Windows setup script:
+   ```bash
+   git clone https://github.com/Cambrith/redragon-m719.git
+   cd redragon-m719
+   bash scripts/setup-windows-msys2.sh
+   ```
+3. Launch without a console window:
+   - Double-click `scripts\run-windows.bat`, or run from **MSYS2 UCRT64**:
+     ```bash
+     python3 native/run.py
+     ```
 
-```bash
-python3 native/run.py
-```
+- Config path: `%APPDATA%\InvaderControl\settings.json`
+- Backup path: `%LOCALAPPDATA%\InvaderControl\flash-original.bin`
+- Autostart: Registry key `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\InvaderControl`
 
-### Demo mode (no mouse required)
+### macOS (Homebrew)
 
-To preview and test the full interface without connecting the mouse:
+1. Install dependencies using Homebrew and `pip`:
+   ```bash
+   git clone https://github.com/Cambrith/redragon-m719.git
+   cd redragon-m719
+   bash scripts/setup-macos.sh
+   ```
+2. Launch the configurator:
+   ```bash
+   python3 native/run.py
+   ```
+   > **Note on macOS permissions:** If prompted for **Input Monitoring**, allow your terminal/Python runtime in **System Settings → Privacy & Security → Input Monitoring** so `hidapi` can communicate with the vendor HID interface (`0xFF02`).
 
-```bash
-RD_DEMO=1 python3 native/run.py
-```
+- Config & backup path: `~/Library/Application Support/InvaderControl/`
+- Autostart: `~/Library/LaunchAgents/br.local.RedragonM719.plist`
+
+### Demo Mode (no mouse required)
+
+To preview and test the complete UI on Linux, macOS, or Windows without hardware attached:
+
+- **Linux / macOS:**
+  ```bash
+  RD_DEMO=1 python3 native/run.py
+  ```
+- **Windows (PowerShell):**
+  ```powershell
+  $env:RD_DEMO="1"; C:\msys64\ucrt64\bin\python.exe native\run.py
+  ```
 
 ---
 
@@ -118,21 +157,27 @@ RD_DEMO=1 python3 native/run.py
 .
 ├── LICENSE                            # GNU General Public License v3.0 (GPLv3)
 ├── README.md                          # Project documentation
+├── requirements.txt                   # Cross-platform Python dependency (hidapi on Windows/macOS)
+├── scripts/
+│   ├── run-windows.bat                # Windowless Windows launcher (MSYS2 UCRT64 / pythonw)
+│   ├── setup-macos.sh                 # Homebrew + hidapi installer for macOS
+│   └── setup-windows-msys2.sh         # MSYS2 UCRT64 dependency installer for Windows
 ├── udev/
-│   └── 70-redragon-m719.rules         # udev rule for non-root /dev/hidraw* access
+│   └── 70-redragon-m719.rules         # udev rule for non-root Linux /dev/hidraw* access
 ├── native/
-│   ├── run.py                         # Application entry point
+│   ├── run.py                         # Cross-platform entry point
+│   ├── run.pyw                        # Windowless Windows entry point
 │   ├── br.local.RedragonM719.desktop  # Linux desktop menu entry
 │   ├── redragon/
 │   │   ├── app.py                     # Main GTK4/libadwaita window & live i18n rebuild
 │   │   ├── backend.py                 # Background HID thread, Li-ion battery tracker & sync
 │   │   ├── flash.py                   # 6912-byte onboard flash memory map & checksums
 │   │   ├── i18n.py                    # Complete PT-BR / EN localization dictionary
-│   │   ├── keys.py                    # evdev → HID tables, media keys & button descriptors
+│   │   ├── keys.py                    # Cross-platform evdev / Gdk.KEY_* → HID tables
 │   │   ├── pages.py                   # Buttons, Sensor, Macros, Lighting & Settings views
-│   │   ├── platform_utils.py          # OS / desktop environment detection & autostart
-│   │   ├── protocol.py                # 17-byte USB HID packet protocol implementation
-│   │   └── widgets.py                 # Dark theme CSS, MousePhoto, SyncRing & custom widgets
+│   │   ├── platform_utils.py          # Linux / Windows / macOS paths, autostart & mouse panel
+│   │   ├── protocol.py                # 17-byte HID protocol (Linux hidraw & Win/macOS hidapi)
+│   │   └── widgets.py                 # Dark theme CSS, MousePhoto, SyncRing, ColorPicker & MacroGlyph
 │   ├── res/                           # Visual assets and demo flash image
 │   └── tools/                         # HID inspection utilities (DPI and buttons)
 └── docs/                              # Hardware analysis, HID protocol & test reports
@@ -144,7 +189,7 @@ RD_DEMO=1 python3 native/run.py
 
 - Firmware update (`0x0D`) and raw hardware factory-reset commands are intentionally **not** sent by this application.
 - Every write to flash memory is verified by reading back the modified range.
-- The **Restore original configuration** action safely writes back the local backup automatically captured on your first connection (`~/.local/share/redragon-m719/flash-original.bin`).
+- The **Restore original configuration** action safely writes back the local backup automatically captured on your first connection (`flash-original.bin`).
 
 ---
 

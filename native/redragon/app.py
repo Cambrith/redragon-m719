@@ -10,7 +10,7 @@ gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from . import i18n, keys, widgets as W
+from . import i18n, keys, platform_utils, widgets as W
 from .backend import BACKUP_DIR, Backend
 from .i18n import tr
 from .pages import ButtonPage, LightPage, MacroPage, SensorPage, SettingPage
@@ -23,7 +23,7 @@ TABS = [
     ("tab.light", "tab3"),
     ("tab.settings", "tab4"),
 ]
-SETTINGS_FILE = os.path.expanduser("~/.config/redragon-m719/settings.json")
+SETTINGS_FILE = os.path.join(platform_utils.config_dir(), "settings.json")
 
 
 def load_settings():
@@ -140,23 +140,27 @@ class ComboDialog(Adw.Window):
         self.add_controller(k)
 
     def _press(self, c, keyval, keycode, state):
-        ev = keycode - 8
-        if ev == 1 and not self.down:
+        if keyval == Gdk.KEY_Escape and not self.down:
             self.close()
             return True
-        self.down[ev] = True
-        if ev in keys.EVDEV_MOD:
-            self.mods |= keys.EVDEV_MOD[ev]
-        elif ev in keys.EVDEV_TO_HID and len(self.order) < (2 if self.mods else 3):
-            if keys.EVDEV_TO_HID[ev] not in self.order:
-                self.order.append(keys.EVDEV_TO_HID[ev])
+        mapped = keys.gtk_key_to_hid(keyval, keycode)
+        if mapped is None:
+            return True
+        self.down[mapped] = True
+        typ, val = mapped
+        if typ == keys.EV_MODIFIER:
+            self.mods |= val
+        elif len(self.order) < (2 if self.mods else 3) and val not in self.order:
+            self.order.append(val)
         mods = keys.format_mods(self.mods)
         parts = ([mods] if mods else []) + [keys.hid_name(u) for u in self.order]
         self.lb.set_text(" + ".join(parts) or "…")
         return True
 
     def _release(self, c, keyval, keycode, state):
-        self.down.pop(keycode - 8, None)
+        mapped = keys.gtk_key_to_hid(keyval, keycode)
+        if mapped is not None:
+            self.down.pop(mapped, None)
         if not self.down and (self.order or self.mods):
             events = []
             if self.mods:
@@ -236,7 +240,8 @@ class MainWindow(Adw.ApplicationWindow):
 
         # ---- cabecalho
         hb = Adw.HeaderBar()
-        hb.set_decoration_layout(":minimize,maximize,close")
+        if sys.platform != "darwin":
+            hb.set_decoration_layout(":minimize,maximize,close")
         logo = Gtk.Image.new_from_paintable(W.scaled_texture("icons/logo.png", 92, 64))
         logo.set_pixel_size(70)
         logo.set_margin_end(10)
@@ -280,8 +285,8 @@ class MainWindow(Adw.ApplicationWindow):
 
         k = Gtk.EventControllerKey()
         k.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-        k.connect("key-pressed", lambda c, kv, kc, st: self._key(True, kc))
-        k.connect("key-released", lambda c, kv, kc, st: self._key(False, kc))
+        k.connect("key-pressed", lambda c, kv, kc, st: self._key(True, kv, kc))
+        k.connect("key-released", lambda c, kv, kc, st: self._key(False, kv, kc))
         self.add_controller(k)
         self.connect("close-request", self._closing)
         self.tabs.start()
@@ -377,9 +382,9 @@ class MainWindow(Adw.ApplicationWindow):
         self.wait_title.set_text(titles.get(state, state))
         self.wait_sub.set_text(default_subs.get(state, text or ""))
 
-    def _key(self, down, keycode):
+    def _key(self, down, keyval, keycode):
         if self.key_capture:
-            self.key_capture(down, keycode - 8)
+            self.key_capture(down, keyval, keycode)
             return True
         return False
 

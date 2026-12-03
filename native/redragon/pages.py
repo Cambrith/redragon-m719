@@ -603,18 +603,19 @@ class MacroPage(Page):
         self.sb_stack = Gtk.Stack()
         self.sb_stack.set_vexpand(True)
 
-        sb_empty = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        sb_empty = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         sb_empty.set_valign(Gtk.Align.CENTER)
         sb_empty.set_halign(Gtk.Align.CENTER)
         sb_empty.set_margin_top(24)
         sb_empty.set_margin_bottom(24)
-        e_ico = Gtk.Image.new_from_icon_name("input-keyboard-symbolic")
-        e_ico.set_pixel_size(32)
-        e_ico.add_css_class("dim")
+        e_ico = W.MacroGlyph(44)
         e_t = Gtk.Label(label=tr("macro.empty_list"))
         e_t.add_css_class("heading")
         e_s = Gtk.Label(label=tr("macro.empty_list_sub"))
         e_s.add_css_class("dim")
+        e_s.set_justify(Gtk.Justification.CENTER)
+        e_s.set_wrap(True)
+        e_s.set_max_width_chars(28)
         for w in (e_ico, e_t, e_s):
             sb_empty.append(w)
         self.sb_stack.add_named(sb_empty, "empty")
@@ -644,9 +645,7 @@ class MacroPage(Page):
         welcome.set_halign(Gtk.Align.CENTER)
         for s in ("top", "bottom", "start", "end"):
             getattr(welcome, f"set_margin_{s}")(24)
-        w_ico = Gtk.Image.new_from_icon_name("input-keyboard-symbolic")
-        w_ico.set_pixel_size(48)
-        w_ico.add_css_class("dim")
+        w_ico = W.MacroGlyph(68)
         w_title = Gtk.Label(label=tr("macro.welcome.title"))
         w_title.add_css_class("title-2")
         w_desc = Gtk.Label(label=tr("macro.welcome.desc"))
@@ -1267,7 +1266,7 @@ class MacroPage(Page):
         self.rec_btn.remove_css_class("destructive-action")
         self.ctx.set_key_capture(None)
 
-    def on_key(self, down, evdev):
+    def on_key(self, down, keyval, keycode=None):
         if self.sel is None:
             self.stop_rec()
             return
@@ -1277,12 +1276,10 @@ class MacroPage(Page):
             return
         delay_ms = int(self.delay_spin.get_value()) if self._fixed_delay else 0
         now = GLib.get_monotonic_time() / 1000
-        if evdev in keys.EVDEV_MOD:
-            typ, val = keys.EV_MODIFIER, keys.EVDEV_MOD[evdev]
-        elif evdev in keys.EVDEV_TO_HID:
-            typ, val = keys.EV_KEY, keys.EVDEV_TO_HID[evdev]
-        else:
+        mapped = keys.gtk_key_to_hid(keyval, keycode)
+        if mapped is None:
             return
+        typ, val = mapped
         if m.events and self.last_t is not None:
             m.events[-1].delay = min(65535, max(1, int(now - self.last_t))) if delay_ms == 0 else delay_ms
         m.events.append(MacroEvent(0 if down else 1, typ, val, 0))
