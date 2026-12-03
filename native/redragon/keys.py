@@ -54,6 +54,23 @@ def format_mods(mask):
     return " + ".join(n for m, n in mod_names().items() if mask & m)
 
 
+def event_parts(e):
+    """Devolve (tipo_visual, nome_legivel) de um MacroEvent para a timeline."""
+    if e.type == EV_DELAY:
+        return "delay", tr("macro.ev.delay")
+    if e.type == EV_MODIFIER:
+        name = format_mods(e.value) or f"mod {e.value:#x}"
+        return ("key_down" if e.state == 0 else "key_up"), name
+    if e.type == EV_KEY:
+        name = hid_name(e.value, tr("ev.key", code=f"{e.value:#04x}"))
+        return ("key_down" if e.state == 0 else "key_up"), name
+    if e.type == EV_MOUSE:
+        k = _MOUSE_KEYS.get(e.value)
+        name = tr(k) if k else f"mouse {e.value}"
+        return ("mouse_down" if e.state == 0 else "mouse_up"), name
+    return "key_down", tr("ev.type_val", t=e.type, v=e.value)
+
+
 def event_text(e):
     """Texto de um MacroEvent para listas."""
     arrow = {0: "↓", 1: "↑"}.get(e.state, "·")

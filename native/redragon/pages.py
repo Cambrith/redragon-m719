@@ -6,7 +6,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 from . import i18n, keys, widgets as W
 from .flash import DPIStage, KeyFn, Macro, MacroEvent, N_MACROS, Shortcut
@@ -86,20 +86,39 @@ class Page(Gtk.ScrolledWindow):
         super().__init__()
         self.ctx = ctx
         self.loading = False
+        self._layout_mode = "standard"
         self.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         self.set_vexpand(True)
-        clamp = Adw.Clamp(maximum_size=self.max_width, tightening_threshold=self.max_width - 120)
+        self.clamp = Adw.Clamp(maximum_size=self.max_width, tightening_threshold=self.max_width - 120)
         self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=20)
-        for side in ("top", "bottom"):
+        for side in ("top", "bottom", "start", "end"):
             getattr(self.box, f"set_margin_{side}")(24)
-        for side in ("start", "end"):
-            getattr(self.box, f"set_margin_{side}")(24)
-        clamp.set_child(self.box)
-        self.set_child(clamp)
+        self.clamp.set_child(self.box)
+        self.set_child(self.clamp)
 
     @property
     def f(self):
         return self.ctx.backend.flash
+
+    def set_layout_mode(self, mode):
+        self._layout_mode = mode
+        margin = 14 if mode == "compact" else 28 if mode == "wide" else 24
+        for side in ("top", "bottom", "start", "end"):
+            getattr(self.box, f"set_margin_{side}")(margin)
+        max_sz = min(1540, int(self.max_width * 1.24)) if mode == "wide" else self.max_width
+        self.clamp.set_maximum_size(max_sz)
+        self.clamp.set_tightening_threshold(max(480, max_sz - 120))
+        self._on_layout_mode(mode)
+
+    def _on_layout_mode(self, mode):
+        pass
+
+    @staticmethod
+    def _apply_two_col(row, mode):
+        compact = mode == "compact"
+        row.set_orientation(Gtk.Orientation.VERTICAL if compact else Gtk.Orientation.HORIZONTAL)
+        row.set_homogeneous(not compact)
+        row.set_spacing(18 if compact else 24)
 
     def changed(self):
         if not self.loading:
@@ -141,21 +160,21 @@ class ButtonPage(Page):
         self.sel = 0                      # indice na flash do botao em edicao
         self.sub_items = []
         self.phys = phys_buttons()
-        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=24)
-        self.box.append(row)
+        self.main_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=24)
+        self.box.append(self.main_row)
 
         # ---- esquerda: foto original do mouse + editor do botao selecionado
-        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
-        left.set_size_request(480, -1)
-        left.set_hexpand(False)
+        self.left_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        self.left_col.set_size_request(480, -1)
+        self.left_col.set_hexpand(False)
         self.view = W.MousePhoto(self.phys, self._select)
-        left.append(self.view)
-        row.append(left)
+        self.left_col.append(self.view)
+        self.main_row.append(self.left_col)
 
         # ---- direita: lista dos 8 botoes + restaurar
         right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=20)
         right.set_hexpand(True)
-        row.append(right)
+        self.main_row.append(right)
         g = group(tr("buttons.group.title"), tr("buttons.group.desc"))
         self.rows = {}
         for n, idx, cx, cy, name in self.phys:
@@ -185,12 +204,20 @@ class ButtonPage(Page):
                                tr("buttons.field.interval_sub"))
         for w in (self.dd_main, self.dd_sub, self.combo_row_, self.fire_t, self.fire_i):
             self.edit.add(w)
-        left.append(self.edit)
+        self.left_col.append(self.edit)
 
         tools = group()
         tools.add(action_button(tr("buttons.reset.title"), tr("common.restore"), self._reset_keys,
                                 tr("buttons.reset.sub")))
         right.append(tools)
+
+    def _on_layout_mode(self, mode):
+        compact = mode == "compact"
+        wide = mode == "wide"
+        self.main_row.set_orientation(Gtk.Orientation.VERTICAL if compact else Gtk.Orientation.HORIZONTAL)
+        self.main_row.set_spacing(18 if compact else 24)
+        self.left_col.set_size_request(-1 if compact else (530 if wide else 480), -1)
+        self.view.set_scale(0.84 if compact else (1.12 if wide else 1.0))
 
     # ---------------------------------------------------------------- dados
     def _macros(self):
@@ -333,8 +360,8 @@ class SensorPage(Page):
     def __init__(self, ctx):
         super().__init__(ctx)
         self.sel = 0
-        row, left, right = two_columns()
-        self.box.append(row)
+        self._cols, left, right = two_columns()
+        self.box.append(self._cols)
 
         # ---- coluna esquerda: DPI + Luz do DPI
         g = group(tr("sensor.dpi.title"), tr("sensor.dpi.desc"))
@@ -361,9 +388,7 @@ class SensorPage(Page):
                                 tr("sensor.dpi.range"), width=190)
         g.add(self.sc_dpi)
         self.color_row = Adw.ActionRow(title=tr("sensor.dpi.color"), subtitle=tr("sensor.dpi.color_sub"))
-        self.color_btn = Gtk.ColorDialogButton(dialog=Gtk.ColorDialog())
-        self.color_btn.set_valign(Gtk.Align.CENTER)
-        self.color_btn.connect("notify::rgba", self._color)
+        self.color_btn = W.ColorButton(on_change=self._color, parent_fn=lambda: self.ctx.win)
         self.color_row.add_suffix(self.color_btn)
         g.add(self.color_row)
         g.add(action_button(tr("sensor.dpi.use_now"), tr("sensor.dpi.use_now_btn"), self._use_now,
@@ -411,6 +436,9 @@ class SensorPage(Page):
             g3.add(w)
         right.append(g3)
 
+    def _on_layout_mode(self, mode):
+        self._apply_two_col(self._cols, mode)
+
     # ------------------------------------------------------------------ carga
     def refresh(self):
         f = self.f
@@ -426,9 +454,7 @@ class SensorPage(Page):
                 c.set_active(True)
         st = f.dpi_stage(self.sel)
         set_scale(self.sc_dpi, max(100, min(16000, st.dpi)))
-        self.color_btn.handler_block_by_func(self._color)
-        self.color_btn.set_rgba(self._rgba(st.color))
-        self.color_btn.handler_unblock_by_func(self._color)
+        self.color_btn.set_rgb(st.color)
         rate = f.get("report_rate")
         for val, b in self.rate_btns:
             if val == rate and not b.get_active():
@@ -445,12 +471,6 @@ class SensorPage(Page):
         set_combo(self.dd_eff, index_of(DPI_EFFECT, led["mode"] if led["enable"] else 0))
         set_scale(self.sc_speed, max(1, min(5, led["speed"])))
         set_scale(self.sc_bright, bright_index(led["brightness"]))
-
-    @staticmethod
-    def _rgba(c):
-        r = Gdk.RGBA()
-        r.red, r.green, r.blue, r.alpha = c[0] / 255, c[1] / 255, c[2] / 255, 1
-        return r
 
     # ----------------------------------------------------------------- acoes
     def _n_changed(self, idx):
@@ -484,12 +504,11 @@ class SensorPage(Page):
         self.chips[self.sel].set_data(st.dpi, st.color, self.sel == self.f.get("current_dpi"))
         self.changed()
 
-    def _color(self, btn, _):
+    def _color(self, rgb):
         if self.loading or not self.f:
             return
-        c = btn.get_rgba()
         st = self.f.dpi_stage(self.sel)
-        st.color = (round(c.red * 255), round(c.green * 255), round(c.blue * 255))
+        st.color = tuple(rgb)
         self.f.set_dpi_stage(self.sel, st)
         self.chips[self.sel].set_data(st.dpi, st.color, self.sel == self.f.get("current_dpi"))
         self.changed()
@@ -548,179 +567,573 @@ class MacroPage(Page):
 
     def __init__(self, ctx):
         super().__init__(ctx)
-        self.sel = 0
+        self.sel = None
+        self.draft_slot = None
         self.rec = False
         self.last_t = None
+        self._fixed_delay = False
+        self._block = False
         self.macros = [Macro() for _ in range(N_MACROS)]
-        cols = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=22)
-        self.box.append(cols)
 
-        def column(title, width):
-            c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-            c.set_size_request(width, -1)
-            lb = Gtk.Label(label=title)
-            lb.add_css_class("heading")
-            lb.set_xalign(0)
-            c.append(lb)
-            return c
+        self.cols = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=20)
+        self.cols.set_vexpand(True)
+        self.box.append(self.cols)
 
-        c1 = column(tr("macro.col.macros"), 300)
+        # ---- esquerda: barra lateral limpa de macros
+        self.sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.sidebar.add_css_class("studio-card")
+        self.sidebar.set_size_request(290, -1)
+        self.sidebar.set_vexpand(True)
+
+        sb_head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        sb_title = Gtk.Label(label=tr("macro.col.macros"), xalign=0)
+        sb_title.add_css_class("heading")
+        sb_title.set_hexpand(True)
+        self.slots_pill = Gtk.Label(label="0 / 16")
+        self.slots_pill.add_css_class("slot-pill")
+        self.slots_pill.set_valign(Gtk.Align.CENTER)
+        btn_new = Gtk.Button()
+        btn_new.add_css_class("suggested-action")
+        btn_new_box = Gtk.Box(spacing=5)
+        btn_new_box.append(Gtk.Image.new_from_icon_name("list-add-symbolic"))
+        btn_new_box.append(Gtk.Label(label=tr("macro.btn.new_short")))
+        btn_new.set_child(btn_new_box)
+        btn_new.connect("clicked", lambda *_: self._new())
+        sb_head.append(sb_title)
+        sb_head.append(self.slots_pill)
+        sb_head.append(btn_new)
+        self.sidebar.append(sb_head)
+
+        self.sb_stack = Gtk.Stack()
+        self.sb_stack.set_vexpand(True)
+
+        sb_empty = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        sb_empty.set_valign(Gtk.Align.CENTER)
+        sb_empty.set_halign(Gtk.Align.CENTER)
+        sb_empty.set_margin_top(24)
+        sb_empty.set_margin_bottom(24)
+        e_ico = Gtk.Image.new_from_icon_name("input-keyboard-symbolic")
+        e_ico.set_pixel_size(32)
+        e_ico.add_css_class("dim")
+        e_t = Gtk.Label(label=tr("macro.empty_list"))
+        e_t.add_css_class("heading")
+        e_s = Gtk.Label(label=tr("macro.empty_list_sub"))
+        e_s.add_css_class("dim")
+        for w in (e_ico, e_t, e_s):
+            sb_empty.append(w)
+        self.sb_stack.add_named(sb_empty, "empty")
+
         self.lst_macros = Gtk.ListBox()
-        self.lst_macros.add_css_class("boxed-list")
+        self.lst_macros.add_css_class("navigation-sidebar")
         self.lst_macros.set_selection_mode(Gtk.SelectionMode.SINGLE)
         self.lst_macros.connect("row-selected", self._macro_selected)
-        sw = Gtk.ScrolledWindow()
-        sw.set_child(self.lst_macros)
-        sw.set_min_content_height(430)
-        sw.set_vexpand(True)
-        c1.append(sw)
-        bar = Gtk.Box(spacing=8)
-        b = Gtk.Button(label=tr("macro.btn.new"))
-        b.add_css_class("suggested-action")
-        b.connect("clicked", lambda *_: self._new())
-        d = Gtk.Button(label=tr("common.delete"))
-        d.connect("clicked", lambda *_: self._delete_macro())
-        bar.append(b)
-        bar.append(d)
-        c1.append(bar)
-        cols.append(c1)
+        sw_sb = Gtk.ScrolledWindow()
+        sw_sb.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        sw_sb.set_child(self.lst_macros)
+        sw_sb.set_min_content_height(320)
+        sw_sb.set_vexpand(True)
+        self.sb_stack.add_named(sw_sb, "list")
+        self.sidebar.append(self.sb_stack)
+        self.cols.append(self.sidebar)
 
-        c2 = column(tr("macro.col.actions"), 320)
+        # ---- direita: workspace de edicao / boas-vindas
+        self.studio_stack = Gtk.Stack()
+        self.studio_stack.set_hexpand(True)
+        self.studio_stack.set_vexpand(True)
+
+        # Boas-vindas
+        welcome = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        welcome.add_css_class("studio-card")
+        welcome.set_valign(Gtk.Align.CENTER)
+        welcome.set_halign(Gtk.Align.CENTER)
+        for s in ("top", "bottom", "start", "end"):
+            getattr(welcome, f"set_margin_{s}")(24)
+        w_ico = Gtk.Image.new_from_icon_name("input-keyboard-symbolic")
+        w_ico.set_pixel_size(48)
+        w_ico.add_css_class("dim")
+        w_title = Gtk.Label(label=tr("macro.welcome.title"))
+        w_title.add_css_class("title-2")
+        w_desc = Gtk.Label(label=tr("macro.welcome.desc"))
+        w_desc.add_css_class("dim")
+        w_desc.set_wrap(True)
+        w_desc.set_max_width_chars(46)
+        w_desc.set_justify(Gtk.Justification.CENTER)
+        w_cta = Gtk.Button(label=tr("macro.welcome.cta"))
+        w_cta.add_css_class("suggested-action")
+        w_cta.add_css_class("pill")
+        w_cta.set_halign(Gtk.Align.CENTER)
+        w_cta.connect("clicked", lambda *_: self._new())
+        for w in (w_ico, w_title, w_desc, w_cta):
+            welcome.append(w)
+        self.studio_stack.add_named(welcome, "welcome")
+
+        # Editor completo
+        editor = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        editor.set_vexpand(True)
+
+        # 1. Header Card
+        head_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        head_card.add_css_class("studio-card")
+
+        top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        self.name_entry = Gtk.Entry()
+        self.name_entry.set_placeholder_text(tr("macro.name"))
+        self.name_entry.set_max_length(29)
+        self.name_entry.set_hexpand(True)
+        self.name_entry.add_css_class("macro-name-entry")
+        self.name_entry.connect("changed", lambda e: self._rename(e.get_text()))
+        top_bar.append(self.name_entry)
+
+        self.rec_btn = Gtk.Button()
+        self.rec_btn_box = Gtk.Box(spacing=6)
+        self.rec_ico = Gtk.Image.new_from_icon_name("media-record-symbolic")
+        self.rec_lbl = Gtk.Label(label=tr("macro.rec.start_short"))
+        self.rec_btn_box.append(self.rec_ico)
+        self.rec_btn_box.append(self.rec_lbl)
+        self.rec_btn.set_child(self.rec_btn_box)
+        self.rec_btn.connect("clicked", lambda *_: self._toggle_rec())
+        top_bar.append(self.rec_btn)
+
+        self.save_btn = Gtk.Button(label=tr("macro.btn.save_short"))
+        self.save_btn.add_css_class("suggested-action")
+        self.save_btn.connect("clicked", lambda *_: self._save())
+        top_bar.append(self.save_btn)
+        head_card.append(top_bar)
+
+        meta_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.cap_lbl = Gtk.Label(label="", xalign=0)
+        self.cap_lbl.add_css_class("dim")
+        self.cap_lbl.set_hexpand(True)
+        self.unsaved_pill = Gtk.Label(label=tr("macro.unsaved"))
+        self.unsaved_pill.add_css_class("unsaved-pill")
+        self.unsaved_pill.set_visible(False)
+        meta_bar.append(self.cap_lbl)
+        meta_bar.append(self.unsaved_pill)
+        head_card.append(meta_bar)
+
+        self.cap_bar = Gtk.ProgressBar()
+        self.cap_bar.add_css_class("cap-bar")
+        head_card.append(self.cap_bar)
+
+        # Timing strip
+        timing_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        timing_row.set_margin_top(2)
+        t_lbl = Gtk.Label(label=tr("macro.timing.label"), xalign=0)
+        t_lbl.add_css_class("dim")
+        timing_row.append(t_lbl)
+
+        seg = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        seg.add_css_class("linked")
+        self.btn_rt = Gtk.ToggleButton(label=tr("macro.timing.realtime"))
+        self.btn_fx = Gtk.ToggleButton(label=tr("macro.timing.fixed"))
+        self.btn_fx.set_group(self.btn_rt)
+        self.btn_rt.set_active(True)
+        self.btn_rt.connect("toggled", lambda b: self._set_timing_mode(False) if b.get_active() else None)
+        self.btn_fx.connect("toggled", lambda b: self._set_timing_mode(True) if b.get_active() else None)
+        seg.append(self.btn_rt)
+        seg.append(self.btn_fx)
+        timing_row.append(seg)
+
+        self.delay_spin = Gtk.SpinButton.new_with_range(10, 2000, 10)
+        self.delay_spin.set_value(50)
+        self.delay_spin.set_numeric(True)
+        self.delay_spin.set_width_chars(4)
+        self.delay_spin.set_sensitive(False)
+        ms_lbl = Gtk.Label(label="ms")
+        ms_lbl.add_css_class("dim")
+        timing_row.append(self.delay_spin)
+        timing_row.append(ms_lbl)
+        head_card.append(timing_row)
+        editor.append(head_card)
+
+        # 2. Recording Banner
+        self.rec_rev = Gtk.Revealer()
+        self.rec_rev.set_transition_type(Gtk.RevealerTransitionType.SLIDE_DOWN)
+        rec_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        rec_bar.add_css_class("rec-banner")
+        r_dot = Gtk.Image.new_from_icon_name("media-record-symbolic")
+        r_dot.add_css_class("rec-dot")
+        r_txt = Gtk.Label(label=tr("macro.rec.banner"), xalign=0)
+        r_txt.set_wrap(True)
+        rec_bar.append(r_dot)
+        rec_bar.append(r_txt)
+        self.rec_rev.set_child(rec_bar)
+        editor.append(self.rec_rev)
+
+        # 3. Timeline Card + Quick-Insert Bar
+        tl_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        tl_card.add_css_class("studio-card")
+        tl_card.set_vexpand(True)
+
+        self.tl_stack = Gtk.Stack()
+        self.tl_stack.set_vexpand(True)
+
+        tl_empty = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        tl_empty.set_valign(Gtk.Align.CENTER)
+        tl_empty.set_halign(Gtk.Align.CENTER)
+        tl_empty.set_margin_top(36)
+        tl_empty.set_margin_bottom(36)
+        te_t = Gtk.Label(label=tr("macro.timeline.empty"))
+        te_t.add_css_class("heading")
+        te_s = Gtk.Label(label=tr("macro.timeline.empty_sub"))
+        te_s.add_css_class("dim")
+        te_s.set_wrap(True)
+        te_s.set_max_width_chars(46)
+        te_s.set_justify(Gtk.Justification.CENTER)
+        tl_empty.append(te_t)
+        tl_empty.append(te_s)
+        self.tl_stack.add_named(tl_empty, "empty")
+
         self.lst_events = Gtk.ListBox()
         self.lst_events.add_css_class("boxed-list")
-        self.lst_events.set_selection_mode(Gtk.SelectionMode.SINGLE)
-        sw2 = Gtk.ScrolledWindow()
-        sw2.set_child(self.lst_events)
-        sw2.set_min_content_height(430)
-        sw2.set_vexpand(True)
-        c2.append(sw2)
-        bar2 = Gtk.Box(spacing=8)
-        for text, fn in (("↑", lambda: self._move(-1)), ("↓", lambda: self._move(1)),
-                         (tr("macro.btn.del_action"), self._delete_event)):
-            bb = Gtk.Button(label=text)
-            bb.connect("clicked", lambda *_, fn=fn: fn())
-            bar2.append(bb)
-        c2.append(bar2)
-        cols.append(c2)
+        self.lst_events.set_selection_mode(Gtk.SelectionMode.NONE)
+        sw_ev = Gtk.ScrolledWindow()
+        sw_ev.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        sw_ev.set_child(self.lst_events)
+        sw_ev.set_min_content_height(300)
+        sw_ev.set_vexpand(True)
+        self.tl_stack.add_named(sw_ev, "list")
+        tl_card.append(self.tl_stack)
 
-        c3 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
-        c3.set_hexpand(True)
-        g = group(tr("macro.group.rec"))
-        self.rec_row = action_button(tr("macro.rec.title"), tr("macro.rec.start"), self._toggle_rec,
-                                     tr("macro.rec.sub"), css="suggested-action")
-        self.name = Adw.EntryRow(title=tr("macro.name"))
-        self.name.connect("changed", lambda e: self._rename(e.get_text()))
-        self.delay = spin_row(tr("macro.delay"), 0, 2000, 10, None, tr("macro.delay_sub"))
-        self.delay.set_value(50)
-        for w in (self.rec_row, self.name, self.delay):
-            g.add(w)
-        c3.append(g)
-        g2 = group(tr("macro.group.insert"))
-        self.dd_ins = combo_row(tr("macro.insert.action"), [
-            tr("macro.ins.delay"), tr("fn.left"), tr("fn.right"),
-            tr("fn.middle"), tr("fn.forward"), tr("fn.back"),
-        ])
-        g2.add(self.dd_ins)
-        g2.add(action_button(tr("macro.insert.add"), tr("common.insert"), self._insert))
-        c3.append(g2)
-        sv = Gtk.Button(label=tr("macro.btn.save"))
-        sv.add_css_class("suggested-action")
-        sv.add_css_class("pill")
-        sv.connect("clicked", lambda *_: self._save())
-        c3.append(sv)
-        cols.append(c3)
+        # Quick-insert bar
+        qbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        qbar.add_css_class("quick-bar")
+        qlbl = Gtk.Label(label=tr("macro.ins.label"))
+        qlbl.add_css_class("dim")
+        qlbl.set_margin_end(4)
+        qbar.append(qlbl)
+
+        for lbl, fn in (
+            ("+ " + tr("macro.ins.delay"), lambda: self._insert_delay()),
+            ("+ " + tr("macro.ins.lclick"), lambda: self._insert_click(1)),
+            ("+ " + tr("macro.ins.rclick"), lambda: self._insert_click(2)),
+            ("+ " + tr("macro.ins.mclick"), lambda: self._insert_click(4)),
+        ):
+            b = Gtk.Button(label=lbl)
+            b.connect("clicked", lambda *_, fn=fn: fn())
+            qbar.append(b)
+
+        more_btn = Gtk.MenuButton(label=tr("macro.ins.more"))
+        pop = Gtk.Popover()
+        pop_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        for lbl, mask in ((tr("fn.forward"), 16), (tr("fn.back"), 8)):
+            mb = Gtk.Button(label=lbl)
+            mb.add_css_class("flat")
+            mb.connect("clicked", lambda *_, m=mask, p=pop: (p.popdown(), self._insert_click(m)))
+            pop_box.append(mb)
+        pop.set_child(pop_box)
+        more_btn.set_popover(pop)
+        qbar.append(more_btn)
+
+        spacer = Gtk.Box()
+        spacer.set_hexpand(True)
+        qbar.append(spacer)
+
+        self.clear_btn = Gtk.Button(label=tr("macro.timeline.clear"))
+        self.clear_btn.add_css_class("flat")
+        self.clear_btn.connect("clicked", lambda *_: self._clear_events())
+        qbar.append(self.clear_btn)
+        tl_card.append(qbar)
+        editor.append(tl_card)
+
+        self.studio_stack.add_named(editor, "editor")
+        self.cols.append(self.studio_stack)
+
+    def _on_layout_mode(self, mode):
+        compact = mode == "compact"
+        wide = mode == "wide"
+        self.cols.set_orientation(Gtk.Orientation.VERTICAL if compact else Gtk.Orientation.HORIZONTAL)
+        self.cols.set_spacing(14 if compact else 20)
+        self.sidebar.set_size_request(-1 if compact else (320 if wide else 290), 210 if compact else -1)
+        self.sidebar.set_vexpand(not compact)
+
+    # ------------------------------------------------------------------ estado
+    def _visible_slots(self):
+        return [i for i, m in enumerate(self.macros) if m.events or i == self.draft_slot]
+
+    def _is_slot_unsaved(self, idx):
+        if self.f is None or idx is None:
+            return False
+        cur = self.macros[idx]
+        saved = self.f.macro(idx)
+        if cur.name != saved.name or len(cur.events) != len(saved.events):
+            return True
+        return any(
+            (a.state, a.type, a.value, a.delay) != (b.state, b.type, b.value, b.delay)
+            for a, b in zip(cur.events, saved.events)
+        )
 
     def refresh(self):
+        self.stop_rec()
         self.macros = [self.f.macro(i) for i in range(N_MACROS)]
+        self.draft_slot = None
+        vis = self._visible_slots()
+        if self.sel not in vis:
+            self.sel = vis[0] if vis else None
         self._fill_macros()
-        self._select_row(self.sel)
+        self._sync_editor()
 
     def _fill_macros(self):
         while (r := self.lst_macros.get_first_child()):
             self.lst_macros.remove(r)
-        for i, m in enumerate(self.macros):
-            row = Adw.ActionRow(
-                title=m.name or tr("macro.empty"),
-                subtitle=tr("macro.actions_count", n=len(m.events)) if m.events else tr("macro.free_slot"),
+        vis = self._visible_slots()
+        used = sum(1 for m in self.macros if m.events)
+        self.slots_pill.set_text(tr("macro.slots_used", used=used, total=N_MACROS))
+        self.sb_stack.set_visible_child_name("list" if vis else "empty")
+
+        selected_row = None
+        for idx in vis:
+            m = self.macros[idx]
+            n_ev = len(m.events)
+            sub = (
+                tr("macro.draft_sub")
+                if n_ev == 0
+                else tr("macro.actions_count_one") if n_ev == 1
+                else tr("macro.actions_count", n=n_ev)
             )
-            num = Gtk.Label(label=str(i + 1))
-            num.add_css_class("dim")
-            num.set_width_chars(2)
-            num.set_xalign(1)
+            if self._is_slot_unsaved(idx):
+                sub += "  ·  ●"
+            row = Adw.ActionRow(title=m.name or f"Macro {idx + 1}", subtitle=sub)
+            num = Gtk.Label(label=str(idx + 1))
+            num.add_css_class("slot-pill")
+            num.set_valign(Gtk.Align.CENTER)
             row.add_prefix(num)
-            row._idx = i
+
+            del_btn = Gtk.Button.new_from_icon_name("user-trash-symbolic")
+            del_btn.add_css_class("flat")
+            del_btn.set_valign(Gtk.Align.CENTER)
+            del_btn.set_tooltip_text(tr("common.delete"))
+            del_btn.connect("clicked", lambda *_b, slot=idx: self._delete_slot(slot))
+            row.add_suffix(del_btn)
+
+            row._idx = idx
             self.lst_macros.append(row)
+            if idx == self.sel:
+                selected_row = row
 
-    def _select_row(self, i):
-        row = self.lst_macros.get_row_at_index(i)
-        if row:
-            self.lst_macros.select_row(row)
-
-    def _macro_selected(self, lst, row):
-        if row is None:
-            return
-        self.sel = row._idx
         self._block = True
-        self.name.set_text(self.macros[self.sel].name)
+        self.lst_macros.select_row(selected_row)
         self._block = False
-        self._fill_events(self.macros[self.sel])
+
+    def _macro_selected(self, _lst, row):
+        if self._block or row is None:
+            return
+        if self.rec:
+            self.stop_rec()
+        self.sel = row._idx
+        self._sync_editor()
+
+    def _sync_editor(self):
+        if self.sel is None:
+            self.studio_stack.set_visible_child_name("welcome")
+            return
+        self.studio_stack.set_visible_child_name("editor")
+        m = self.macros[self.sel]
+        self._block = True
+        self.name_entry.set_text(m.name)
+        self._block = False
+        self._update_meta()
+        self._fill_events(m)
+
+    def _update_meta(self):
+        if self.sel is None:
+            return
+        m = self.macros[self.sel]
+        n = len(m.events)
+        self.cap_lbl.set_text(tr("macro.slot_cap", slot=self.sel + 1, n=n))
+        self.cap_bar.set_fraction(min(1.0, n / 70.0))
+        self.unsaved_pill.set_visible(self._is_slot_unsaved(self.sel))
+        self.clear_btn.set_sensitive(n > 0)
 
     def _fill_events(self, m):
         while (r := self.lst_events.get_first_child()):
             self.lst_events.remove(r)
-        for e in m.events:
-            self.lst_events.append(Adw.ActionRow(title=keys.event_text(e)))
+        if not m.events:
+            self.tl_stack.set_visible_child_name("empty")
+            self._update_meta()
+            return
+        self.tl_stack.set_visible_child_name("list")
+
+        for i, ev in enumerate(m.events):
+            kind, name = keys.event_parts(ev)
+            row = Gtk.ListBoxRow()
+            row.set_activatable(False)
+            line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            line.add_css_class("step-row")
+
+            idx_lbl = Gtk.Label(label=f"{i + 1:02d}")
+            idx_lbl.add_css_class("step-idx")
+            line.append(idx_lbl)
+
+            badge_text = {
+                "key_down": tr("macro.ev.press"),
+                "key_up": tr("macro.ev.release"),
+                "mouse_down": tr("macro.ev.press"),
+                "mouse_up": tr("macro.ev.release"),
+                "delay": tr("macro.ev.delay"),
+            }[kind]
+            badge_css = {
+                "key_down": "ev-down",
+                "key_up": "ev-up",
+                "mouse_down": "ev-mouse",
+                "mouse_up": "ev-up",
+                "delay": "ev-delay",
+            }[kind]
+            badge = Gtk.Label(label=badge_text)
+            badge.add_css_class("ev-badge")
+            badge.add_css_class(badge_css)
+            line.append(badge)
+
+            if kind != "delay":
+                cap = Gtk.Label(label=name)
+                cap.add_css_class("keycap")
+                line.append(cap)
+
+            spacer = Gtk.Box()
+            spacer.set_hexpand(True)
+            line.append(spacer)
+
+            lo = 10 if ev.type == keys.EV_DELAY else 0
+            sp = Gtk.SpinButton.new_with_range(lo, 65535, 10)
+            sp.set_value(max(lo, ev.delay))
+            sp.set_numeric(True)
+            sp.set_width_chars(5)
+            sp.set_tooltip_text(tr("macro.ev.delay_tip"))
+            sp.connect("value-changed", self._on_step_delay, i)
+            ms = Gtk.Label(label="ms")
+            ms.add_css_class("dim")
+            line.append(sp)
+            line.append(ms)
+
+            up_b = Gtk.Button.new_from_icon_name("go-up-symbolic")
+            up_b.add_css_class("flat")
+            up_b.set_sensitive(i > 0)
+            up_b.set_tooltip_text(tr("macro.ev.move_up"))
+            up_b.connect("clicked", lambda *_, pos=i: self._move(pos, -1))
+
+            dn_b = Gtk.Button.new_from_icon_name("go-down-symbolic")
+            dn_b.add_css_class("flat")
+            dn_b.set_sensitive(i < len(m.events) - 1)
+            dn_b.set_tooltip_text(tr("macro.ev.move_down"))
+            dn_b.connect("clicked", lambda *_, pos=i: self._move(pos, 1))
+
+            rm_b = Gtk.Button.new_from_icon_name("window-close-symbolic")
+            rm_b.add_css_class("flat")
+            rm_b.set_tooltip_text(tr("macro.ev.remove"))
+            rm_b.connect("clicked", lambda *_, pos=i: self._delete_event(pos))
+
+            line.append(up_b)
+            line.append(dn_b)
+            line.append(rm_b)
+
+            row.set_child(line)
+            self.lst_events.append(row)
+        self._update_meta()
+
+    # ------------------------------------------------------------------ acoes
+    def _set_timing_mode(self, fixed):
+        self._fixed_delay = fixed
+        self.delay_spin.set_sensitive(fixed)
+
+    def _on_step_delay(self, spin, idx):
+        if self.sel is None:
+            return
+        ev = self.macros[self.sel].events
+        if 0 <= idx < len(ev):
+            ev[idx].delay = int(spin.get_value())
+            self._update_meta()
 
     def _new(self):
+        self.stop_rec()
         for i, m in enumerate(self.macros):
-            if not m.events:
+            if not m.events and i != self.draft_slot:
                 self.macros[i] = Macro(f"Macro {i + 1}", [])
+                self.draft_slot = i
+                self.sel = i
                 self._fill_macros()
-                self._select_row(i)
-                self.ctx.toast(tr("macro.toast.new"))
+                self._sync_editor()
                 return
         self.ctx.toast(tr("macro.toast.full"))
 
     def _rename(self, text):
-        if not getattr(self, "_block", False):
-            self.macros[self.sel].name = text.strip()[:29]
-
-    def _delete_macro(self):
-        self.macros[self.sel] = Macro()
-        self.f.set_macro(self.sel, Macro())
-        self.changed()
-        self.reload()
-
-    def _delete_event(self):
-        row = self.lst_events.get_selected_row()
-        if row:
-            del self.macros[self.sel].events[row.get_index()]
-            self._fill_events(self.macros[self.sel])
-
-    def _move(self, d):
-        row, ev = self.lst_events.get_selected_row(), self.macros[self.sel].events
-        if not row:
+        if self._block or self.sel is None:
             return
-        i = row.get_index()
-        j = i + d
-        if 0 <= j < len(ev):
-            ev[i], ev[j] = ev[j], ev[i]
-            self._fill_events(self.macros[self.sel])
-            self.lst_events.select_row(self.lst_events.get_row_at_index(j))
+        self.macros[self.sel].name = text.strip()[:29]
+        self._fill_macros()
+        self._update_meta()
 
-    def _insert(self):
-        m, i = self.macros[self.sel], self.dd_ins.get_selected()
-        if i == 0:
-            m.events.append(MacroEvent(2, keys.EV_DELAY, 0, 100))
-        else:
-            val = [1, 2, 4, 16, 8][i - 1]
-            m.events.append(MacroEvent(0, keys.EV_MOUSE, val, 20))
-            m.events.append(MacroEvent(1, keys.EV_MOUSE, val, 20))
+    def _delete_slot(self, slot):
+        if self.rec and self.sel == slot:
+            self.stop_rec()
+        self.macros[slot] = Macro()
+        if self.draft_slot == slot:
+            self.draft_slot = None
+        if self.f is not None:
+            self.f.set_macro(slot, Macro())
+            self.changed()
+            self.ctx.win.pages[0].reload()
+        vis = self._visible_slots()
+        if self.sel == slot:
+            self.sel = vis[0] if vis else None
+        self._fill_macros()
+        self._sync_editor()
+        self.ctx.toast(tr("macro.toast.deleted"))
+
+    def _delete_event(self, pos):
+        if self.sel is None:
+            return
+        ev = self.macros[self.sel].events
+        if 0 <= pos < len(ev):
+            del ev[pos]
+            self._fill_events(self.macros[self.sel])
+            self._fill_macros()
+
+    def _move(self, pos, d):
+        if self.sel is None:
+            return
+        ev = self.macros[self.sel].events
+        j = pos + d
+        if 0 <= pos < len(ev) and 0 <= j < len(ev):
+            ev[pos], ev[j] = ev[j], ev[pos]
+            self._fill_events(self.macros[self.sel])
+            self._fill_macros()
+
+    def _clear_events(self):
+        if self.sel is None:
+            return
+        self.macros[self.sel].events = []
+        self._fill_events(self.macros[self.sel])
+        self._fill_macros()
+
+    def _insert_delay(self):
+        if self.sel is None:
+            return
+        m = self.macros[self.sel]
+        if len(m.events) >= 70:
+            self.ctx.toast(tr("macro.toast.max"))
+            return
+        m.events.append(MacroEvent(2, keys.EV_DELAY, 0, 100))
         self._fill_events(m)
+        self._fill_macros()
+
+    def _insert_click(self, mask):
+        if self.sel is None:
+            return
+        m = self.macros[self.sel]
+        if len(m.events) > 68:
+            self.ctx.toast(tr("macro.toast.max"))
+            return
+        m.events.append(MacroEvent(0, keys.EV_MOUSE, mask, 20))
+        m.events.append(MacroEvent(1, keys.EV_MOUSE, mask, 20))
+        self._fill_events(m)
+        self._fill_macros()
 
     def _save(self):
+        if self.sel is None:
+            return
+        self.stop_rec()
         m = self.macros[self.sel]
-        m.name = self.name.get_text().strip()[:29] or f"Macro {self.sel + 1}"
+        m.name = self.name_entry.get_text().strip()[:29] or f"Macro {self.sel + 1}"
         if len(m.events) < 2:
             self.ctx.toast(tr("macro.toast.min"))
             return
@@ -728,35 +1141,52 @@ class MacroPage(Page):
             self.ctx.toast(tr("macro.toast.max"))
             return
         self.f.set_macro(self.sel, m)
+        if self.draft_slot == self.sel:
+            self.draft_slot = None
         self.changed()
-        self.reload()
+        self.ctx.win.pages[0].reload()
+        self._fill_macros()
+        self._sync_editor()
         self.ctx.toast(tr("macro.toast.saved"))
 
     def _toggle_rec(self):
+        if self.sel is None:
+            return
         if self.rec:
             self.stop_rec()
             return
+        root = self.get_root()
+        if root is not None:
+            root.set_focus(None)
         self.macros[self.sel].events = []
         self._fill_events(self.macros[self.sel])
+        self._fill_macros()
         self.rec, self.last_t = True, None
-        self.rec_row.button.set_label(tr("macro.rec.stop"))
-        self.rec_row.button.remove_css_class("suggested-action")
-        self.rec_row.button.add_css_class("destructive-action")
+        self.rec_rev.set_reveal_child(True)
+        self.rec_ico.set_from_icon_name("media-playback-stop-symbolic")
+        self.rec_lbl.set_text(tr("macro.rec.stop_short"))
+        self.rec_btn.add_css_class("destructive-action")
         self.ctx.set_key_capture(self.on_key)
 
     def stop_rec(self):
+        if not self.rec:
+            return
         self.rec = False
-        self.rec_row.button.set_label(tr("macro.rec.start"))
-        self.rec_row.button.remove_css_class("destructive-action")
-        self.rec_row.button.add_css_class("suggested-action")
+        self.rec_rev.set_reveal_child(False)
+        self.rec_ico.set_from_icon_name("media-record-symbolic")
+        self.rec_lbl.set_text(tr("macro.rec.start_short"))
+        self.rec_btn.remove_css_class("destructive-action")
         self.ctx.set_key_capture(None)
 
     def on_key(self, down, evdev):
+        if self.sel is None:
+            self.stop_rec()
+            return
         m = self.macros[self.sel]
         if len(m.events) >= 69:
             self.stop_rec()
             return
-        delay_ms = int(self.delay.get_value())
+        delay_ms = int(self.delay_spin.get_value()) if self._fixed_delay else 0
         now = GLib.get_monotonic_time() / 1000
         if evdev in keys.EVDEV_MOD:
             typ, val = keys.EV_MODIFIER, keys.EVDEV_MOD[evdev]
@@ -765,10 +1195,11 @@ class MacroPage(Page):
         else:
             return
         if m.events and self.last_t is not None:
-            m.events[-1].delay = min(65535, int(now - self.last_t)) if delay_ms == 0 else delay_ms
+            m.events[-1].delay = min(65535, max(1, int(now - self.last_t))) if delay_ms == 0 else delay_ms
         m.events.append(MacroEvent(0 if down else 1, typ, val, 0))
         self.last_t = now
         self._fill_events(m)
+        self._fill_macros()
 
 
 # ============================================================================
@@ -778,8 +1209,8 @@ class LightPage(Page):
     def __init__(self, ctx):
         super().__init__(ctx)
         self.color = (255, 0, 0)
-        row, left, right = two_columns()
-        self.box.append(row)
+        self._cols, left, right = two_columns()
+        self.box.append(self._cols)
 
         g = group(tr("light.bar.title"), tr("light.bar.desc"))
         self.dd_mode = combo_row(tr("sensor.dpiled.effect"), [tr(m[0]) for m in LED_MODES], self._mode)
@@ -796,11 +1227,7 @@ class LightPage(Page):
 
         g2 = group(tr("light.color.title"), tr("light.color.desc"))
         r = Adw.ActionRow(title=tr("light.color.selected"))
-        self.swatch = W.Swatch(44, 28)
-        self.cbtn = Gtk.ColorDialogButton(dialog=Gtk.ColorDialog())
-        self.cbtn.set_valign(Gtk.Align.CENTER)
-        self.cbtn.connect("notify::rgba", self._cbtn)
-        r.add_suffix(self.swatch)
+        self.cbtn = W.ColorButton(on_change=self._cbtn, parent_fn=lambda: self.ctx.win)
         r.add_suffix(self.cbtn)
         g2.add(r)
         pr = Adw.PreferencesRow()
@@ -820,7 +1247,7 @@ class LightPage(Page):
             b = Gtk.Button()
             b.add_css_class("flat")
             b.set_child(W.Swatch(30, 30, rgb))
-            b.set_tooltip_text("%d, %d, %d" % rgb)
+            b.set_tooltip_text("#%02X%02X%02X" % rgb)
             b.connect("clicked", lambda _b, rgb=rgb: self._preset(rgb))
             fb.append(b)
         pr.set_child(fb)
@@ -832,6 +1259,9 @@ class LightPage(Page):
             g2.add(sr)
         right.append(g2)
 
+    def _on_layout_mode(self, mode):
+        self._apply_two_col(self._cols, mode)
+
     def refresh(self):
         bar = self.f.led_bar()
         set_combo(self.dd_mode, index_of(LED_MODES, bar["mode"] if bar["enable"] else 0))
@@ -842,10 +1272,7 @@ class LightPage(Page):
         self._show_color()
 
     def _show_color(self):
-        self.swatch.set_rgb(self.color)
-        self.cbtn.handler_block_by_func(self._cbtn)
-        self.cbtn.set_rgba(SensorPage._rgba(self.color))
-        self.cbtn.handler_unblock_by_func(self._cbtn)
+        self.cbtn.set_rgb(self.color)
         for n, v in zip("RGB", self.color):
             set_scale(self.rgb[n], v)
 
@@ -878,14 +1305,13 @@ class LightPage(Page):
         c = list(self.color)
         c["RGB".index(n)] = v
         self.color = tuple(c)
-        self.swatch.set_rgb(self.color)
+        self.cbtn.set_rgb(self.color)
         self._save_bar()
 
-    def _cbtn(self, btn, _):
+    def _cbtn(self, rgb):
         if self.loading or not self.f:
             return
-        c = btn.get_rgba()
-        self.color = (round(c.red * 255), round(c.green * 255), round(c.blue * 255))
+        self.color = tuple(rgb)
         self.loading = True
         self._show_color()
         self.loading = False
@@ -901,8 +1327,8 @@ class SettingPage(Page):
 
     def __init__(self, ctx):
         super().__init__(ctx)
-        row, left, right = two_columns()
-        self.box.append(row)
+        self._cols, left, right = two_columns()
+        self.box.append(self._cols)
 
         # ---- coluna esquerda: comportamento do hardware
         g = group(tr("set.buttons.title"))
@@ -958,6 +1384,9 @@ class SettingPage(Page):
                              tr("set.cfg.reset_sub"), css="destructive-action"))
         right.append(g5)
         self.sw_auto_state()
+
+    def _on_layout_mode(self, mode):
+        self._apply_two_col(self._cols, mode)
 
     def refresh(self):
         set_combo(self.dd_deb, min(20, self.f.get("key_debounce")))

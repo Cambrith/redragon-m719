@@ -8,7 +8,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from . import i18n, keys, widgets as W
 from .backend import BACKUP_DIR, Backend
@@ -199,6 +199,11 @@ class TabBar(Gtk.Box):
         for b in self.btns:
             b._lbl.set_text(tr(b._tr_key))
 
+    def set_compact(self, compact):
+        self.set_spacing(2 if compact else 4)
+        for b in self.btns:
+            b._img.set_pixel_size(18 if compact else 20)
+
     def _toggled(self, b, i):
         b._img.set_from_paintable(W.tex(f"icons/{b._icon}{'_red' if b.get_active() else ''}.png"))
         if b.get_active():
@@ -208,14 +213,18 @@ class TabBar(Gtk.Box):
 class MainWindow(Adw.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title=TITLE)
-        self.set_default_size(1240, 820)
-        self.set_size_request(900, 600)
+        dw, dh = self._smart_default_size()
+        self.set_default_size(dw, dh)
+        self.set_size_request(680, 520)
         self.key_capture = None
         self.settings = load_settings()
         if "language" in self.settings:
             i18n.set_lang(self.settings["language"])
         self.active_tab = 0
         self._last_state = ("searching", "")
+        self._bp_compact = False
+        self._bp_wide = False
+        self._layout_mode = "standard"
         self.ctx = Ctx(self)
         self.backend = Backend(self._on_event)
         self.backend.autosave = True
@@ -276,10 +285,53 @@ class MainWindow(Adw.ApplicationWindow):
         self.add_controller(k)
         self.connect("close-request", self._closing)
         self.tabs.start()
+        self._setup_breakpoints()
         self.maximize()
         self.backend.start()
 
     # ------------------------------------------------------------------ util
+    @staticmethod
+    def _smart_default_size():
+        try:
+            disp = Gdk.Display.get_default()
+            mons = disp.get_monitors() if disp else None
+            if mons and mons.get_n_items() > 0:
+                geo = mons.get_item(0).get_geometry()
+                return (max(760, min(1440, int(geo.width * 0.85))),
+                        max(560, min(920, int(geo.height * 0.85))))
+        except Exception:
+            pass
+        return (1240, 820)
+
+    def _setup_breakpoints(self):
+        bp_c = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 980sp"))
+        bp_c.connect("apply", lambda *_: self._set_bp(compact=True))
+        bp_c.connect("unapply", lambda *_: self._set_bp(compact=False))
+        self.add_breakpoint(bp_c)
+
+        bp_w = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("min-width: 1560sp"))
+        bp_w.connect("apply", lambda *_: self._set_bp(wide=True))
+        bp_w.connect("unapply", lambda *_: self._set_bp(wide=False))
+        self.add_breakpoint(bp_w)
+
+    def _set_bp(self, compact=None, wide=None):
+        if compact is not None:
+            self._bp_compact = compact
+        if wide is not None:
+            self._bp_wide = wide
+        mode = "compact" if self._bp_compact else ("wide" if self._bp_wide else "standard")
+        if mode != self._layout_mode:
+            self._layout_mode = mode
+            self._apply_layout_mode()
+
+    def _apply_layout_mode(self):
+        mode = self._layout_mode
+        (self.add_css_class if mode == "compact" else self.remove_css_class)("layout-compact")
+        (self.add_css_class if mode == "wide" else self.remove_css_class)("layout-wide")
+        self.tabs.set_compact(mode == "compact")
+        for p in self.pages:
+            p.set_layout_mode(mode)
+
     def _build_pages(self):
         for p in self.pages:
             self.stack.remove(p)
@@ -292,6 +344,7 @@ class MainWindow(Adw.ApplicationWindow):
         ]
         for i, p in enumerate(self.pages):
             self.stack.add_named(p, f"p{i}")
+        self._apply_layout_mode()
 
     def rebuild_ui(self):
         """Reconstrói a interface inteira no novo idioma sem interromper a conexão."""

@@ -94,7 +94,7 @@ STRINGS = {
     },
     "status.saved": {"pt": "Salvo", "en": "Saved"},
 
-    # ---- Reset dialog & Combo dialog
+    # ---- Common & dialogs
     "reset.no_backup": {
         "pt": "Não há cópia original salva.",
         "en": "No original factory backup found.",
@@ -108,6 +108,7 @@ STRINGS = {
         "en": "This writes back the configuration saved on first connection. All your changes will be undone.",
     },
     "common.cancel": {"pt": "Cancelar", "en": "Cancel"},
+    "common.apply": {"pt": "Aplicar", "en": "Apply"},
     "common.restore": {"pt": "Restaurar", "en": "Restore"},
     "common.delete": {"pt": "Excluir", "en": "Delete"},
     "common.insert": {"pt": "Inserir", "en": "Insert"},
@@ -124,19 +125,22 @@ STRINGS = {
         "en": "Up to 3 keys. Press Esc to cancel.",
     },
 
-    # ---- Buttons page & MousePhoto
-    "buttons.hint": {
-        "pt": "Clique em um número na foto ou na lista ao lado para editar",
-        "en": "Click a number on the photo or in the list to edit",
-    },
-    "buttons.group.title": {"pt": "Botões do mouse", "en": "Mouse buttons"},
+    # ---- Custom Color Picker
+    "color.title": {"pt": "Selecionar cor", "en": "Select color"},
+    "color.hex": {"pt": "HEX", "en": "HEX"},
+    "color.quick": {"pt": "CORES RÁPIDAS", "en": "QUICK COLORS"},
+    "color.change_tip": {"pt": "Abrir seletor de cores", "en": "Open color picker"},
+
+    # ---- Buttons page & MousePhoto (official Redragon manual naming)
+    "buttons.layout_tag": {"pt": "DIAGRAMA INTERATIVO", "en": "INTERACTIVE LAYOUT"},
+    "buttons.group.title": {"pt": "Mapeamento de botões", "en": "Button mapping"},
     "buttons.group.desc": {
-        "pt": "Numeração do manual. Mostra o que cada botão faz agora.",
-        "en": "Manual numbering. Shows what each button currently does.",
+        "pt": "Selecione um botão na lista ou diretamente na imagem para personalizar.",
+        "en": "Select a button from the list or directly on the mouse diagram to customize.",
     },
-    "buttons.edit.title": {"pt": "Função do botão", "en": "Button function"},
-    "buttons.edit.title_n": {"pt": "Função do botão {n}", "en": "Button {n} function"},
-    "buttons.field.function": {"pt": "Função", "en": "Function"},
+    "buttons.edit.title": {"pt": "Função do botão", "en": "Button assignment"},
+    "buttons.edit.title_n": {"pt": "Botão {n}", "en": "Button {n}"},
+    "buttons.field.function": {"pt": "Função", "en": "Action"},
     "buttons.field.option": {"pt": "Opção", "en": "Option"},
     "buttons.field.combo": {"pt": "Combinação de teclas", "en": "Key combination"},
     "buttons.field.record": {"pt": "Gravar…", "en": "Record…"},
@@ -147,20 +151,20 @@ STRINGS = {
     },
     "buttons.field.interval": {"pt": "Intervalo", "en": "Interval"},
     "buttons.field.interval_sub": {
-        "pt": "Tempo entre repetições",
-        "en": "Delay between repeats",
+        "pt": "Tempo entre repetições (ms)",
+        "en": "Delay between repeats (ms)",
     },
     "buttons.reset.title": {
-        "pt": "Restaurar botões de fábrica",
-        "en": "Reset buttons to factory defaults",
+        "pt": "Restaurar botões padrão",
+        "en": "Reset default buttons",
     },
     "buttons.reset.sub": {
-        "pt": "Esquerdo, direito, meio, voltar e avançar voltam ao padrão",
-        "en": "Left, right, middle, back, and forward return to default",
+        "pt": "Restaura os botões esquerdo, direito, rolagem, avançar e voltar",
+        "en": "Restores left, right, middle, forward, and back buttons",
     },
     "buttons.reset.toast": {
-        "pt": "Botões 1, 2, 3, 5 e 6 voltaram ao padrão de fábrica.",
-        "en": "Buttons 1, 2, 3, 5, and 6 were reset to factory defaults.",
+        "pt": "Botões principais restaurados ao padrão de fábrica.",
+        "en": "Primary buttons restored to factory defaults.",
     },
     "buttons.combo.none": {
         "pt": "Nenhuma combinação gravada",
@@ -169,46 +173,46 @@ STRINGS = {
     "buttons.macro.empty_slot": {"pt": "(vazio {n})", "en": "(empty {n})"},
     "buttons.macro.none": {"pt": "(nenhum macro criado)", "en": "(no macros created)"},
 
-    # Physical button names
+    # Official Redragon Invader Pro M719RGB-PRO V2 manual button names
     "phys.1": {"pt": "Botão esquerdo", "en": "Left button"},
     "phys.2": {"pt": "Botão direito", "en": "Right button"},
-    "phys.3": {"pt": "Clique da roda", "en": "Scroll wheel click"},
-    "phys.4": {"pt": "Lateral da frente (disparo rápido)", "en": "Front side (rapid fire)"},
-    "phys.5": {"pt": "Lateral do meio", "en": "Middle side"},
-    "phys.6": {"pt": "Lateral de trás", "en": "Rear side"},
-    "phys.7": {"pt": "DPI + (mais perto da roda)", "en": "DPI + (closer to wheel)"},
-    "phys.8": {"pt": "DPI − (mais longe da roda)", "en": "DPI − (farther from wheel)"},
+    "phys.3": {"pt": "Roda de rolagem (botão do meio)", "en": "Scroll wheel (middle button)"},
+    "phys.4": {"pt": "Botão de disparo rápido", "en": "Rapid fire button"},
+    "phys.5": {"pt": "Botão lateral avançar", "en": "Side forward button"},
+    "phys.6": {"pt": "Botão lateral voltar", "en": "Side back button"},
+    "phys.7": {"pt": "Botão DPI+", "en": "DPI+ button"},
+    "phys.8": {"pt": "Botão DPI−", "en": "DPI− button"},
 
     # ---- Sensor page
     "sensor.dpi.title": {"pt": "Níveis de DPI", "en": "DPI stages"},
     "sensor.dpi.desc": {
-        "pt": "Escolha um nível para editar. O botão DPI do mouse alterna entre eles.",
-        "en": "Select a stage to edit. The mouse DPI buttons cycle through them.",
+        "pt": "Escolha um nível para editar. Os botões DPI+ e DPI− alternam entre eles.",
+        "en": "Select a stage to edit. The DPI+ and DPI− buttons cycle through them.",
     },
     "sensor.dpi.active_count": {"pt": "Níveis ativos", "en": "Active stages"},
     "sensor.dpi.active_count_sub": {
-        "pt": "Quantos níveis o botão DPI percorre",
-        "en": "How many stages the DPI buttons cycle through",
+        "pt": "Quantidade de níveis disponíveis no mouse",
+        "en": "Number of stages available on the mouse",
     },
     "sensor.dpi.selected": {"pt": "DPI do nível selecionado", "en": "Selected stage DPI"},
     "sensor.dpi.range": {"pt": "De 100 a 16000 DPI", "en": "From 100 to 16000 DPI"},
     "sensor.dpi.color": {"pt": "Cor do nível", "en": "Stage color"},
     "sensor.dpi.color_sub": {
-        "pt": "Cor do LED quando este nível está ativo",
-        "en": "LED color when this stage is active",
+        "pt": "Cor do LED indicador quando este nível está ativo",
+        "en": "Indicator LED color when this stage is active",
     },
     "sensor.dpi.use_now": {"pt": "Usar este nível agora", "en": "Use this stage now"},
-    "sensor.dpi.use_now_btn": {"pt": "Usar agora", "en": "Apply now"},
+    "sensor.dpi.use_now_btn": {"pt": "Ativar agora", "en": "Apply now"},
     "sensor.dpi.use_now_sub": {
-        "pt": "Define este nível como o DPI atual do mouse",
+        "pt": "Define este nível como o DPI ativo do mouse",
         "en": "Sets this stage as the mouse's active DPI",
     },
     "sensor.dpi.in_use": {"pt": "● em uso", "en": "● active"},
 
     "sensor.dpiled.title": {"pt": "Luz do DPI", "en": "DPI indicator LED"},
     "sensor.dpiled.desc": {
-        "pt": "O LED que pisca quando você troca de nível.",
-        "en": "The LED that flashes when you switch DPI stages.",
+        "pt": "Efeito visual do LED ao alternar o nível de DPI.",
+        "en": "LED indicator behavior when switching DPI stages.",
     },
     "sensor.dpiled.effect": {"pt": "Efeito", "en": "Effect"},
     "sensor.dpiled.speed": {"pt": "Velocidade", "en": "Speed"},
@@ -220,8 +224,8 @@ STRINGS = {
     "sensor.rate.title": {"pt": "Taxa de resposta", "en": "Polling rate"},
     "sensor.rate.freq": {"pt": "Frequência", "en": "Frequency"},
     "sensor.rate.freq_sub": {
-        "pt": "Também troca pelos botões 3 + 5 do mouse.",
-        "en": "Can also be switched with mouse buttons 3 + 5.",
+        "pt": "Também alterna pelos botões 3 + 5 do mouse",
+        "en": "Can also be switched with mouse buttons 3 + 5",
     },
 
     "sensor.group.title": {"pt": "Sensor", "en": "Sensor"},
@@ -262,55 +266,79 @@ STRINGS = {
         "en": "Peak performance duration",
     },
 
-    # ---- Macros page
+    # ---- Macros studio (redesigned)
     "macro.col.macros": {"pt": "Macros", "en": "Macros"},
-    "macro.col.actions": {"pt": "Ações do macro", "en": "Macro actions"},
+    "macro.btn.new_short": {"pt": "Novo", "en": "New"},
     "macro.btn.new": {"pt": "Novo macro", "en": "New macro"},
-    "macro.btn.del_action": {"pt": "Excluir ação", "en": "Delete action"},
-    "macro.group.rec": {"pt": "Gravação", "en": "Recording"},
-    "macro.rec.title": {"pt": "Gravar teclas", "en": "Record keystrokes"},
-    "macro.rec.start": {"pt": "● Iniciar gravação", "en": "● Start recording"},
-    "macro.rec.stop": {"pt": "■ Parar gravação", "en": "■ Stop recording"},
-    "macro.rec.sub": {
-        "pt": "Pressione as teclas nesta janela",
-        "en": "Press keys while this window is focused",
+    "macro.slots_used": {"pt": "{used} / {total}", "en": "{used} / {total}"},
+    "macro.empty_list": {"pt": "Nenhum macro criado", "en": "No macros yet"},
+    "macro.empty_list_sub": {
+        "pt": "Clique em Novo para criar",
+        "en": "Click New to create one",
     },
+    "macro.welcome.title": {"pt": "Estúdio de Macros", "en": "Macro Studio"},
+    "macro.welcome.desc": {
+        "pt": "Crie sequências personalizadas de teclas, cliques e atrasos gravadas diretamente na memória do mouse. Até 16 macros com até 70 ações cada.",
+        "en": "Create custom sequences of keystrokes, mouse clicks, and delays stored directly in onboard memory. Up to 16 macros with 70 actions each.",
+    },
+    "macro.welcome.cta": {"pt": "Criar primeiro macro", "en": "Create first macro"},
     "macro.name": {"pt": "Nome do macro", "en": "Macro name"},
-    "macro.delay": {"pt": "Atraso entre ações (ms)", "en": "Delay between actions (ms)"},
-    "macro.delay_sub": {
-        "pt": "0 usa o tempo real da gravação",
-        "en": "0 uses actual recorded timing",
+    "macro.slot_cap": {
+        "pt": "Slot {slot}  ·  {n} / 70 ações",
+        "en": "Slot {slot}  ·  {n} / 70 actions",
     },
-    "macro.group.insert": {"pt": "Inserir ação", "en": "Insert action"},
-    "macro.insert.action": {"pt": "Ação", "en": "Action"},
-    "macro.insert.add": {"pt": "Adicionar à lista", "en": "Add to list"},
-    "macro.btn.save": {"pt": "Salvar macro no mouse", "en": "Save macro to mouse"},
-    "macro.empty": {"pt": "(vazio)", "en": "(empty)"},
+    "macro.unsaved": {"pt": "alterações não salvas", "en": "unsaved changes"},
+    "macro.rec.start_short": {"pt": "Gravar", "en": "Record"},
+    "macro.rec.stop_short": {"pt": "Parar", "en": "Stop"},
+    "macro.rec.banner": {
+        "pt": "Gravando teclado — pressione as teclas nesta janela e clique em Parar ao concluir.",
+        "en": "Recording keyboard — press keys while this window is focused, then click Stop.",
+    },
+    "macro.timing.label": {"pt": "Atraso na gravação:", "en": "Recording delay:"},
+    "macro.timing.realtime": {"pt": "Tempo real", "en": "Real-time"},
+    "macro.timing.fixed": {"pt": "Fixo", "en": "Fixed"},
+    "macro.btn.save_short": {"pt": "Salvar no mouse", "en": "Save to mouse"},
+    "macro.timeline.empty": {"pt": "Nenhuma ação adicionada", "en": "No actions yet"},
+    "macro.timeline.empty_sub": {
+        "pt": "Clique em Gravar para capturar teclas ou use os botões abaixo para inserir cliques e atrasos.",
+        "en": "Click Record to capture keystrokes or use the buttons below to insert clicks and delays.",
+    },
+    "macro.timeline.clear": {"pt": "Limpar", "en": "Clear"},
+    "macro.ins.label": {"pt": "Inserir:", "en": "Insert:"},
+    "macro.ins.delay": {"pt": "Atraso", "en": "Delay"},
+    "macro.ins.lclick": {"pt": "Clique esq.", "en": "Left click"},
+    "macro.ins.rclick": {"pt": "Clique dir.", "en": "Right click"},
+    "macro.ins.mclick": {"pt": "Meio", "en": "Middle"},
+    "macro.ins.more": {"pt": "Mais cliques", "en": "More clicks"},
+    "macro.ev.press": {"pt": "Pressionar", "en": "Press"},
+    "macro.ev.release": {"pt": "Soltar", "en": "Release"},
+    "macro.ev.delay": {"pt": "Atraso", "en": "Delay"},
+    "macro.ev.move_up": {"pt": "Mover para cima", "en": "Move up"},
+    "macro.ev.move_down": {"pt": "Mover para baixo", "en": "Move down"},
+    "macro.ev.remove": {"pt": "Remover ação", "en": "Remove action"},
+    "macro.ev.delay_tip": {"pt": "Atraso após esta ação (ms)", "en": "Delay after this action (ms)"},
     "macro.actions_count": {"pt": "{n} ações", "en": "{n} actions"},
-    "macro.free_slot": {"pt": "Slot livre", "en": "Free slot"},
-    "macro.toast.new": {
-        "pt": "Clique em “Iniciar gravação”, digite as teclas e depois em “Salvar macro”.",
-        "en": "Click “Start recording”, press the keys, then click “Save macro to mouse”.",
-    },
+    "macro.actions_count_one": {"pt": "1 ação", "en": "1 action"},
+    "macro.draft_sub": {"pt": "Rascunho (sem ações)", "en": "Draft (empty)"},
     "macro.toast.full": {
-        "pt": "Todos os 16 macros estão em uso.",
+        "pt": "Todos os 16 slots de macro estão em uso.",
         "en": "All 16 macro slots are in use.",
     },
     "macro.toast.min": {
-        "pt": "O macro precisa de pelo menos 2 ações.",
-        "en": "A macro needs at least 2 actions.",
+        "pt": "O macro precisa de pelo menos 2 ações para ser salvo.",
+        "en": "A macro needs at least 2 actions to be saved.",
     },
     "macro.toast.max": {
         "pt": "O macro pode ter no máximo 70 ações.",
         "en": "A macro can have at most 70 actions.",
     },
-    "macro.toast.saved": {"pt": "Macro guardado.", "en": "Macro saved."},
-    "macro.ins.delay": {"pt": "Atraso", "en": "Delay"},
+    "macro.toast.saved": {"pt": "Macro salvo no mouse.", "en": "Macro saved to mouse."},
+    "macro.toast.deleted": {"pt": "Macro excluído.", "en": "Macro deleted."},
 
     # ---- Lighting page
     "light.bar.title": {"pt": "Barra de LED", "en": "LED strip"},
     "light.bar.desc": {
-        "pt": "Iluminação RGB lateral do mouse. Também troca pelos botões 3 + 6.",
+        "pt": "Iluminação RGB lateral do mouse. Também alterna pelos botões 3 + 6.",
         "en": "Side RGB lighting on the mouse. Can also be switched with buttons 3 + 6.",
     },
     "light.mode.off": {"pt": "Desligado", "en": "Off"},
@@ -323,24 +351,24 @@ STRINGS = {
 
     "light.save.title": {"pt": "Economia de luz", "en": "Lighting power saving"},
     "light.save.desc": {
-        "pt": "O tempo até o mouse apagar a luz e dormir fica em Ajustes > Energia.",
-        "en": "Idle time before lighting turns off and mouse sleeps is in Settings > Power.",
+        "pt": "O tempo de inatividade até apagar os LEDs é configurado em Ajustes → Energia.",
+        "en": "Idle timeout before LEDs turn off is configured in Settings → Power.",
     },
     "light.save.move": {
         "pt": "Apagar a luz ao mover o mouse",
         "en": "Turn off lighting while moving",
     },
     "light.save.move_sub": {
-        "pt": "A luz some enquanto o mouse está em movimento",
-        "en": "Lighting turns off while the mouse is in motion",
+        "pt": "Economiza bateria desligando os LEDs durante o movimento",
+        "en": "Saves battery by disabling LEDs while the mouse is moving",
     },
 
-    "light.color.title": {"pt": "Cor", "en": "Color"},
+    "light.color.title": {"pt": "Cor da iluminação", "en": "Lighting color"},
     "light.color.desc": {
-        "pt": "Vale para os efeitos de cor única e semelhantes.",
-        "en": "Applies to solid color and similar effects.",
+        "pt": "Aplicada aos efeitos de cor única e modos compatíveis.",
+        "en": "Applied to solid color and compatible lighting modes.",
     },
-    "light.color.selected": {"pt": "Cor escolhida", "en": "Selected color"},
+    "light.color.selected": {"pt": "Cor ativa", "en": "Active color"},
     "light.color.r": {"pt": "Vermelho", "en": "Red"},
     "light.color.g": {"pt": "Verde", "en": "Green"},
     "light.color.b": {"pt": "Azul", "en": "Blue"},
@@ -349,26 +377,26 @@ STRINGS = {
     "set.buttons.title": {"pt": "Botões", "en": "Buttons"},
     "set.debounce": {"pt": "Tempo de debounce", "en": "Debounce time"},
     "set.debounce_sub": {
-        "pt": "Reduzir demais pode causar clique duplo. Se acontecer, aumente até parar.",
-        "en": "Setting this too low may cause double-clicking. Increase it if that happens.",
+        "pt": "Valores muito baixos podem causar clique duplo acidental",
+        "en": "Very low values may cause unintended double-clicking",
     },
 
     "set.power.title": {"pt": "Energia", "en": "Power"},
     "set.power.desc": {
-        "pt": "O mouse apaga a luz e dorme depois de ficar parado. De fábrica são 3 minutos.",
-        "en": "The mouse turns off its lights and sleeps when idle. Factory default is 3 minutes.",
+        "pt": "O mouse apaga os LEDs e entra em repouso após ficar inativo (padrão: 3 min).",
+        "en": "The mouse turns off LEDs and sleeps when idle (default: 3 min).",
     },
     "set.power.awake": {
         "pt": "Manter o mouse acordado por mais tempo",
         "en": "Keep mouse awake longer",
     },
     "set.power.awake_sub": {
-        "pt": "Usa o tempo máximo (40 min). Gasta mais bateria.",
+        "pt": "Usa o tempo máximo (40 min). Consome mais bateria.",
         "en": "Uses maximum timeout (40 min). Consumes more battery.",
     },
     "set.power.sleep": {"pt": "Tempo até dormir", "en": "Sleep timeout"},
     "set.power.sleep_sub": {
-        "pt": "Tempo parado até apagar a luz e entrar em repouso",
+        "pt": "Tempo inativo até apagar a luz e entrar em repouso",
         "en": "Idle time before lighting turns off and mouse enters sleep",
     },
     "set.power.custom_ms": {"pt": "{m} min {s} s (atual)", "en": "{m} min {s} s (current)"},
@@ -377,8 +405,8 @@ STRINGS = {
     "set.wireless.title": {"pt": "Conexão sem fio", "en": "Wireless"},
     "set.wireless.long_range": {"pt": "Modo de longo alcance", "en": "Long-range mode"},
     "set.wireless.long_range_sub": {
-        "pt": "Aumenta a distância e a resistência a interferência, mas gasta mais bateria. Só funciona pelo receptor 2.4G.",
-        "en": "Increases wireless range and interference resistance, but uses more battery. 2.4G receiver only.",
+        "pt": "Aumenta o alcance e a resistência a interferências (receptor 2.4G)",
+        "en": "Increases wireless range and interference resistance (2.4G receiver only)",
     },
     "set.wireless.toast_on": {
         "pt": "Modo de longo alcance ligado.",
@@ -391,7 +419,7 @@ STRINGS = {
 
     "set.device.title": {"pt": "Dispositivo", "en": "Device"},
     "set.device.conn": {"pt": "Conexão", "en": "Connection"},
-    "set.device.usb": {"pt": "Cabo USB-C (mouse direto)", "en": "USB-C cable (wired)"},
+    "set.device.usb": {"pt": "Cabo USB-C (com fio)", "en": "USB-C cable (wired)"},
     "set.device.dongle": {"pt": "Receptor 2.4G", "en": "2.4G Wireless Receiver"},
     "set.device.fw": {"pt": "Firmware", "en": "Firmware"},
     "set.device.id": {"pt": "Identificação", "en": "Identifier"},
@@ -429,8 +457,8 @@ STRINGS = {
     "set.cfg.title": {"pt": "Configuração", "en": "Configuration"},
     "set.cfg.export": {"pt": "Exportar configuração", "en": "Export configuration"},
     "set.cfg.export_sub": {
-        "pt": "Salva um arquivo de backup",
-        "en": "Saves a backup file",
+        "pt": "Salva um arquivo de backup da memória do mouse",
+        "en": "Saves a backup file of mouse memory",
     },
     "set.cfg.export_toast": {
         "pt": "Configuração exportada.",
@@ -438,8 +466,8 @@ STRINGS = {
     },
     "set.cfg.import": {"pt": "Importar configuração", "en": "Import configuration"},
     "set.cfg.import_sub": {
-        "pt": "Carrega um arquivo de backup",
-        "en": "Loads a backup file",
+        "pt": "Carrega um arquivo de backup salvo anteriormente",
+        "en": "Loads a previously saved backup file",
     },
     "set.cfg.import_invalid": {
         "pt": "Arquivo inválido: o tamanho não confere com a configuração.",
