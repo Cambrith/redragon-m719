@@ -533,17 +533,11 @@ class SyncRing(Gtk.DrawingArea):
                 cr.fill()
             pct = f"{int(round(p * 100))}%"
             cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-            cr.set_font_size(24)
+            cr.set_font_size(28)
             ext = cr.text_extents(pct)
             cr.set_source_rgb(0.95, 0.95, 0.97)
-            cr.move_to(cx - ext.width / 2 - ext.x_bearing, cy - ext.height / 2 - ext.y_bearing - 4)
+            cr.move_to(cx - ext.width / 2 - ext.x_bearing, cy - ext.height / 2 - ext.y_bearing)
             cr.show_text(pct)
-            sub = "LENDO"
-            cr.set_font_size(9.5)
-            ext2 = cr.text_extents(sub)
-            cr.set_source_rgba(0.62, 0.62, 0.68, 0.9)
-            cr.move_to(cx - ext2.width / 2 - ext2.x_bearing, cy + 17)
-            cr.show_text(sub)
 
         elif self.state == "searching":
             rip = (self._phase * 0.7) % 1.0
