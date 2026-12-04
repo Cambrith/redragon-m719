@@ -17,11 +17,9 @@ from .widgets import (action_button, combo_row, group, scale_row, set_combo, set
 REPORT_RATES = [(125, 8), (250, 4), (500, 2), (1000, 1)]   # o manual so lista ate 1000 Hz
 LOD = [("lod.07", 3), ("lod.1", 1), ("lod.2", 2)]
 MODES = [("sensor.mode.lp", 0), ("sensor.mode.hp", 1), ("sensor.mode.wired", 0x10)]
-FULL_PERF = [("30 s", 3), ("1 min", 6), ("2 min", 12), ("5 min", 30), ("10 min", 60), ("15 min", 90)]
+FULL_PERF = [3, 6, 12, 30, 60, 90]
 DPI_EFFECT = [("dpiled.off", 0), ("dpiled.steady", 1), ("dpiled.breathing", 2)]
-POWER_TIMES = [("10 s", 1), ("30 s", 3), ("1 min", 6), ("2 min 30 s", 15), ("3 min", 18), ("5 min", 30),
-               ("10 min", 60), ("15 min", 90), ("20 min", 120), ("25 min", 150), ("30 min", 180),
-               ("35 min", 210), ("40 min", 240)]
+POWER_TIMES = [1, 3, 6, 15, 18, 30, 60, 90, 120, 150, 180, 210, 240]
 LED_MODES = [
     ("light.mode.off", 0),
     ("light.mode.rainbow_flow", 1),
@@ -427,7 +425,7 @@ class SensorPage(Page):
         self.sw_sync = switch_row(tr("sensor.sync"), lambda v: self._bool("motion_sync", v),
                                   tr("sensor.sync_sub"))
         self.sw_full = switch_row(tr("sensor.full"), self._full_sw, tr("sensor.full_sub"))
-        self.dd_full = combo_row(tr("sensor.full_dur"), [m[0] for m in FULL_PERF], self._full)
+        self.dd_full = combo_row(tr("sensor.full_dur"), [i18n.format_duration(v) for v in FULL_PERF], self._full)
         for w in (self.dd_mode, self.dd_lod, self.sw_ripple, self.sw_fix, self.sw_sync, self.sw_full, self.dd_full):
             g3.add(w)
         right.append(g3)
@@ -461,7 +459,7 @@ class SensorPage(Page):
         set_switch(self.sw_fix, f.get("linear_correction"))
         set_switch(self.sw_sync, f.get("motion_sync"))
         set_switch(self.sw_full, f.get("sensor_custom_sleep"))
-        set_combo(self.dd_full, index_of(FULL_PERF, f.get("sensor_sleep_time"), 1))
+        set_combo(self.dd_full, FULL_PERF.index(v) if (v := f.get("sensor_sleep_time")) in FULL_PERF else 1)
         self.dd_full.set_sensitive(f.get("sensor_custom_sleep"))
         led = f.dpi_led()
         set_combo(self.dd_eff, index_of(DPI_EFFECT, led["mode"] if led["enable"] else 0))
@@ -529,7 +527,7 @@ class SensorPage(Page):
         self.changed()
 
     def _full(self, i):
-        self.f.set("sensor_sleep_time", FULL_PERF[i][1])
+        self.f.set("sensor_sleep_time", FULL_PERF[i])
         self.changed()
 
     def _bool(self, name, v):
@@ -1410,7 +1408,7 @@ class SettingPage(Page):
 
     def __init__(self, ctx):
         super().__init__(ctx)
-        self._sleep_vals = [m[1] for m in POWER_TIMES]
+        self._sleep_vals = list(POWER_TIMES)
         self._cols, left, right = two_columns()
         self.box.append(self._cols)
 
@@ -1423,8 +1421,8 @@ class SettingPage(Page):
 
         ge = group(tr("set.power.title"), tr("set.power.desc"))
         self.sw_awake = switch_row(tr("set.power.awake"), self._awake, tr("set.power.awake_sub"))
-        self.dd_sleep = combo_row(tr("set.power.sleep"), [m[0] for m in POWER_TIMES], self._sleep,
-                                  tr("set.power.sleep_sub"))
+        self.dd_sleep = combo_row(tr("set.power.sleep"), [i18n.format_duration(v) for v in POWER_TIMES],
+                                  self._sleep, tr("set.power.sleep_sub"))
         ge.add(self.sw_awake)
         ge.add(self.dd_sleep)
         left.append(ge)
@@ -1480,19 +1478,19 @@ class SettingPage(Page):
     def refresh(self):
         set_combo(self.dd_deb, min(20, self.f.get("key_debounce")))
         v = self.f.get("led_off_time")
-        items = [m[0] for m in POWER_TIMES]
-        idx = index_of(POWER_TIMES, v, -1)
-        if idx < 0:                       # valor fora da lista (ex.: 2 min 30 s): mostra o atual
+        items = [i18n.format_duration(x) for x in POWER_TIMES]
+        if v not in POWER_TIMES:            # valor fora da lista: insere na posição ordenada
             secs = v * 10
             label = (tr("set.power.custom_ms", m=secs // 60, s=secs % 60)
                      if secs % 60 else tr("set.power.custom_m", m=secs // 60))
-            pos = next((i for i, m in enumerate(POWER_TIMES) if m[1] > v), len(POWER_TIMES))
+            pos = next((i for i, x in enumerate(POWER_TIMES) if x > v), len(POWER_TIMES))
             items.insert(pos, label)
-            self._sleep_vals = [m[1] for m in POWER_TIMES]
+            self._sleep_vals = list(POWER_TIMES)
             self._sleep_vals.insert(pos, v)
             idx = pos
         else:
-            self._sleep_vals = [m[1] for m in POWER_TIMES]
+            idx = POWER_TIMES.index(v)
+            self._sleep_vals = list(POWER_TIMES)
         set_combo(self.dd_sleep, idx, items)
         set_switch(self.sw_awake, v >= 240)
         self.dd_sleep.set_sensitive(v < 240)

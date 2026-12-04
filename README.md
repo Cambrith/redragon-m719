@@ -4,11 +4,11 @@
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
 [![GTK 4 + libadwaita](https://img.shields.io/badge/UI-GTK4%20%2B%20libadwaita-4a86cf.svg)](https://gnome.pages.gitlab.gnome.org/libadwaita/)
 [![Platform: Linux | Windows | macOS](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows%20%7C%20macOS-1793d1.svg)](#requirements)
-[![Languages: PT-BR / EN](https://img.shields.io/badge/Languages-PT--BR%20%7C%20EN-brightgreen.svg)](#features)
+[![Languages: EN | PT-BR | 简体中文](https://img.shields.io/badge/Languages-EN%20%7C%20PT--BR%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-brightgreen.svg)](#features)
 
 **Invader Control** is a native cross-platform (**Linux, Windows, macOS**) **GTK4 + libadwaita** configurator for the **Redragon Invader Pro M719RGB-PRO V2** wireless gaming mouse, built from reverse engineering of the proprietary USB HID protocol (`hidraw` on Linux, `hidapi` on Windows & macOS).
 
-> **Português / English:** The application includes a complete **Português (Brasil)** and **English** interface with instant live switching in **Settings → System → Language** (`Ajustes → Sistema → Idioma`).
+> **Languages:** Starts in **English** by default and includes complete **Português (Brasil)** and **简体中文** (Simplified Chinese) translations with smooth live switching in **Settings → System → Language**.
 
 ---
 
@@ -31,8 +31,8 @@
   - Silent differential autosave (writes only modified flash ranges and verifies every write).
   - Automatic factory backup on first connection (`flash-original.bin`) plus manual profile Export / Import.
   - **2.4G Long-Range Mode**, button debounce tuning (`0–20 ms`), sleep timeout (`10 s` to `40 min`), native autostart (`XDG autostart` on Linux, `HKCU\...\Run` on Windows, `LaunchAgents` on macOS), and one-click shortcut to your OS/desktop environment's system mouse settings (KDE Plasma, GNOME, XFCE, Cinnamon, MATE, LXQt, COSMIC, Pantheon, Deepin, Windows, macOS).
-- **Full PT-BR & EN Localization:**
-  - Automatically follows your system locale on first launch and lets you switch live between **Português (Brasil)** and **English** at any time without restarting or disconnecting the mouse.
+- **Full EN, PT-BR & 简体中文 Localization:**
+  - Defaults to **English** on first launch and lets you smoothly switch live between **English**, **Português (Brasil)**, and **简体中文** at any time without restarting, losing your active tab, or disconnecting the mouse.
 
 ---
 
@@ -183,7 +183,7 @@ To preview and test the complete UI on Linux, macOS, or Windows without hardware
 │   │   ├── app.py                     # Main GTK4/libadwaita window & live i18n rebuild
 │   │   ├── backend.py                 # Background HID thread, Li-ion battery tracker & sync
 │   │   ├── flash.py                   # 6912-byte onboard flash memory map & checksums
-│   │   ├── i18n.py                    # Complete PT-BR / EN localization dictionary
+│   │   ├── i18n.py                    # Complete EN / PT-BR / 简体中文 localization dictionary
 │   │   ├── keys.py                    # Cross-platform evdev / Gdk.KEY_* → HID tables
 │   │   ├── pages.py                   # Buttons, Sensor, Macros, Lighting & Settings views
 │   │   ├── platform_utils.py          # Linux / Windows / macOS paths, autostart & mouse panel

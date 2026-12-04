@@ -60,12 +60,13 @@ class Ctx:
         self.win.refresh_pages(full=True)
 
     def set_language(self, code):
-        if code == i18n.get_lang():
+        prev = i18n.get_lang()
+        norm = i18n.set_lang(code)
+        if norm == prev:
             return
-        i18n.set_lang(code)
-        self.win.settings["language"] = code
+        self.win.settings["language"] = norm
         self.win.save_prefs()
-        self.win.rebuild_ui()
+        self.win.rebuild_ui(animate=True)
 
     def set_key_capture(self, fn):
         self.win.key_capture = fn
@@ -229,6 +230,8 @@ class MainWindow(Adw.ApplicationWindow):
         self._bp_compact = False
         self._bp_wide = False
         self._layout_mode = "standard"
+        self._lang_anim = None
+        self._lang_switching = False
         self.ctx = Ctx(self)
         self.backend = Backend(self._on_event)
         self.backend.autosave = True
@@ -347,14 +350,28 @@ class MainWindow(Adw.ApplicationWindow):
             LightPage(self.ctx),
             SettingPage(self.ctx),
         ]
+        # Adiciona a aba ativa primeiro para o Gtk.Stack nunca selecionar p0 temporariamente
+        active = self.active_tab if 0 <= self.active_tab < len(self.pages) else 0
+        self.stack.add_named(self.pages[active], f"p{active}")
         for i, p in enumerate(self.pages):
-            self.stack.add_named(p, f"p{i}")
+            if i != active:
+                self.stack.add_named(p, f"p{i}")
         self._apply_layout_mode()
 
-    def rebuild_ui(self):
-        """Reconstrói a interface inteira no novo idioma sem interromper a conexão."""
+    def _apply_language_rebuild(self):
+        """Reconstrói páginas e rótulos preservando a aba ativa e a posição de rolagem."""
+        scroll_y = 0.0
+        if 0 <= self.active_tab < len(self.pages):
+            vadj = self.pages[self.active_tab].get_vadjustment()
+            if vadj is not None:
+                scroll_y = vadj.get_value()
+
         if self.key_capture:
             self.pages[2].stop_rec()
+
+        # Desativa crossfade interno do Gtk.Stack durante a troca de filhos para
+        # impedir que a aba Botões (p0) apareça por um instante antes de selecionar a aba ativa.
+        self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
         self.tabs.update_labels()
         self.banner.set_title(tr("banner.asleep"))
         self._build_pages()
@@ -366,6 +383,53 @@ class MainWindow(Adw.ApplicationWindow):
         elif self._last_state[0] == "asleep":
             self.batt.set_unknown(tr("batt.asleep"))
         self._apply_wait_texts(*self._last_state)
+        self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+
+        if scroll_y > 0.0 and 0 <= self.active_tab < len(self.pages):
+            target_page = self.pages[self.active_tab]
+            def _restore_scroll():
+                vadj = target_page.get_vadjustment()
+                if vadj is not None:
+                    hi = max(0.0, vadj.get_upper() - vadj.get_page_size())
+                    vadj.set_value(min(scroll_y, hi))
+                return False
+            GLib.idle_add(_restore_scroll)
+
+    def rebuild_ui(self, animate=True):
+        """Reconstrói a interface no novo idioma com transição suave e sem troca visual de aba."""
+        if not animate or not self.get_mapped():
+            self._apply_language_rebuild()
+            return
+
+        if self._lang_anim is not None:
+            self._lang_anim.skip()
+            self._lang_anim = None
+
+        self._lang_switching = True
+        target = Adw.PropertyAnimationTarget.new(self.stack, "opacity")
+        fade_out = Adw.TimedAnimation.new(self.stack, self.stack.get_opacity(), 0.0, 110, target)
+        fade_out.set_easing(Adw.Easing.EASE_OUT_CUBIC)
+
+        def on_out(_anim):
+            if self._lang_anim is not fade_out:
+                return
+            self._apply_language_rebuild()
+            fade_in = Adw.TimedAnimation.new(self.stack, 0.0, 1.0, 160, target)
+            fade_in.set_easing(Adw.Easing.EASE_OUT_CUBIC)
+
+            def on_in(_anim2):
+                self.stack.set_opacity(1.0)
+                if self._lang_anim is fade_in:
+                    self._lang_anim = None
+                self._lang_switching = False
+
+            fade_in.connect("done", on_in)
+            self._lang_anim = fade_in
+            fade_in.play()
+
+        fade_out.connect("done", on_out)
+        self._lang_anim = fade_out
+        fade_out.play()
 
     def _apply_wait_texts(self, state, text):
         titles = {
