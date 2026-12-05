@@ -9,8 +9,10 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
-from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
+gi.require_version("Pango", "1.0")
+from gi.repository import Adw, Gdk, GLib, Gtk, Pango  # noqa: E402
 
+from . import i18n
 from .i18n import tr
 
 RES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "res")
@@ -138,11 +140,58 @@ levelbar block.empty {{ background: #34343c; }}
 """
 
 
+_CJK_SC_STACK = (
+    '"Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", '
+    '"PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", '
+    '"WenQuanYi Micro Hei", sans-serif'
+)
+_LANG_CSS_PROVIDER = None
+
+
+def _system_font_family() -> str:
+    try:
+        settings = Gtk.Settings.get_default()
+        if settings is not None:
+            desc_str = settings.get_property("gtk-font-name") or ""
+            fam = Pango.FontDescription.from_string(desc_str).get_family()
+            if fam:
+                return fam.split(",")[0].strip().strip('"').strip("'")
+    except Exception:
+        pass
+    return ""
+
+
+def apply_language_font(lang: str):
+    """Define pilha de fontes consistente por idioma (evita mistura MS Gothic / YaHei em CJK)."""
+    global _LANG_CSS_PROVIDER
+    disp = Gdk.Display.get_default()
+    if disp is None:
+        return
+    if _LANG_CSS_PROVIDER is None:
+        _LANG_CSS_PROVIDER = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_display(
+            disp, _LANG_CSS_PROVIDER, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1
+        )
+    if lang == "zh":
+        family = _CJK_SC_STACK
+    else:
+        sys_fam = _system_font_family()
+        family = f'"{sys_fam}", {_CJK_SC_STACK}' if sys_fam else _CJK_SC_STACK
+
+    css = (
+        f"window, popover, dialog, label, entry, button, row {{ font-family: {family}; }}\n"
+        ".color-btn-hex, .color-hex-entry, .color-preview-hex, "
+        ".color-preview-rgba, .step-idx { font-family: monospace; }\n"
+    )
+    _LANG_CSS_PROVIDER.load_from_string(css)
+
+
 def install_theme():
     Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
     p = Gtk.CssProvider()
     p.load_from_string(CSS)
     Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), p, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+    apply_language_font(i18n.get_lang())
 
 
 def tex(rel):

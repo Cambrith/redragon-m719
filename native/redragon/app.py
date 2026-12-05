@@ -225,6 +225,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.settings = load_settings()
         if "language" in self.settings:
             i18n.set_lang(self.settings["language"])
+        W.apply_language_font(i18n.get_lang())
         self.active_tab = 0
         self._last_state = ("searching", "")
         self._bp_compact = False
@@ -371,6 +372,7 @@ class MainWindow(Adw.ApplicationWindow):
 
         # Desativa crossfade interno do Gtk.Stack durante a troca de filhos para
         # impedir que a aba Botões (p0) apareça por um instante antes de selecionar a aba ativa.
+        W.apply_language_font(i18n.get_lang())
         self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
         self.tabs.update_labels()
         self.banner.set_title(tr("banner.asleep"))

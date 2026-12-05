@@ -2,8 +2,8 @@
 
 LANGUAGES = [
     ("en", "English"),
-    ("pt", "Português (Brasil)"),
     ("zh", "简体中文"),
+    ("pt", "Português (Brasil)"),
 ]
 
 
