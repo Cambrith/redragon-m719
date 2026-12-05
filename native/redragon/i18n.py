@@ -52,14 +52,24 @@ STRINGS = {
     },
     "batt.asleep": {"en": "sleeping", "pt": "em repouso", "zh": "休眠中"},
     "batt.tooltip": {
-        "en": "Battery {pct}%  ·  {v:.2f} V",
-        "pt": "Bateria {pct}%  ·  {v:.2f} V",
-        "zh": "电量 {pct}%  ·  {v:.2f} V",
+        "en": "Battery {pct}%  ·  {v}",
+        "pt": "Bateria {pct}%  ·  {v}",
+        "zh": "电量 {pct}%  ·  {v}",
+    },
+    "batt.tooltip_novolt": {
+        "en": "Battery {pct}%",
+        "pt": "Bateria {pct}%",
+        "zh": "电量 {pct}%",
     },
     "batt.charging_suffix": {
         "en": "  ·  charging",
         "pt": "  ·  carregando",
         "zh": "  ·  充电中",
+    },
+    "batt.full_suffix": {
+        "en": "  ·  fully charged",
+        "pt": "  ·  carga completa",
+        "zh": "  ·  已充满",
     },
 
     "wait.searching.title": {
@@ -68,9 +78,9 @@ STRINGS = {
         "zh": "正在搜索设备…",
     },
     "wait.searching.sub": {
-        "en": "Checking for the 2.4G wireless receiver and USB-C connection.",
-        "pt": "Verificando o receptor sem fio 2.4G e a conexão USB-C.",
-        "zh": "正在检测 2.4G 无线接收器与 USB-C 有线连接。",
+        "en": "Checking for the 2.4 GHz wireless receiver and USB-C connection.",
+        "pt": "Verificando o receptor sem fio 2,4 GHz e a conexão USB-C.",
+        "zh": "正在检测 2.4 GHz 无线接收器与 USB-C 有线连接。",
     },
     "wait.reading.title": {
         "en": "Loading configuration",
@@ -182,8 +192,17 @@ STRINGS = {
     "color.title": {"en": "Select color", "pt": "Selecionar cor", "zh": "选择颜色"},
     "color.hex": {"en": "HEX", "pt": "HEX", "zh": "HEX"},
     "color.alpha": {"en": "A (%)", "pt": "A (%)", "zh": "透明度 (%)"},
-    "color.copy_hex": {"en": "HEX", "pt": "HEX", "zh": "HEX"},
-    "color.copy_rgba": {"en": "RGBA", "pt": "RGBA", "zh": "RGBA"},
+    "color.mode.rgb": {"en": "RGB", "pt": "RGB", "zh": "RGB"},
+    "color.mode.rgba": {"en": "RGBA", "pt": "RGBA", "zh": "RGBA"},
+    "color.copy_hex": {"en": "Copy HEX", "pt": "Copiar HEX", "zh": "复制 HEX"},
+    "color.copy_rgb": {"en": "Copy RGB", "pt": "Copiar RGB", "zh": "复制 RGB"},
+    "color.copy_rgba": {"en": "Copy RGBA", "pt": "Copiar RGBA", "zh": "复制 RGBA"},
+    "color.copied": {"en": "Copied", "pt": "Copiado", "zh": "已复制"},
+    "color.alpha_tip": {
+        "en": "Adjusts LED intensity when applied to the mouse",
+        "pt": "Ajusta a intensidade do LED ao aplicar no mouse",
+        "zh": "应用到鼠标时按透明度调节灯光亮度",
+    },
     "color.quick": {"en": "QUICK COLORS", "pt": "CORES RÁPIDAS", "zh": "预设颜色"},
 
     # ---- Buttons page & MousePhoto
@@ -586,9 +605,9 @@ STRINGS = {
         "zh": "远距离模式",
     },
     "set.wireless.long_range_sub": {
-        "en": "Extends wireless range and interference immunity (2.4G receiver only)",
-        "pt": "Amplia o alcance e a imunidade a interferências (exclusivo do receptor 2.4G)",
-        "zh": "增强无线信号距离与抗干扰能力（仅适用于 2.4G 接收器）",
+        "en": "Extends wireless range and interference immunity (2.4 GHz receiver only)",
+        "pt": "Amplia o alcance e a imunidade a interferências (exclusivo do receptor 2,4 GHz)",
+        "zh": "增强无线信号距离与抗干扰能力（仅适用于 2.4 GHz 接收器）",
     },
     "set.wireless.toast_on": {
         "en": "Long-range mode enabled.",
@@ -609,9 +628,9 @@ STRINGS = {
         "zh": "USB-C 数据线（有线）",
     },
     "set.device.dongle": {
-        "en": "2.4G Wireless Receiver",
-        "pt": "Receptor sem fio 2.4G",
-        "zh": "2.4G 无线接收器",
+        "en": "2.4 GHz wireless receiver",
+        "pt": "Receptor sem fio 2,4 GHz",
+        "zh": "2.4 GHz 无线接收器",
     },
     "set.device.fw": {"en": "Firmware", "pt": "Firmware", "zh": "固件版本"},
     "set.device.id": {"en": "Identifier", "pt": "Identificação", "zh": "设备标识"},
@@ -658,14 +677,14 @@ STRINGS = {
         "zh": "导出配置",
     },
     "set.cfg.export_sub": {
-        "en": "Saves a backup copy of onboard device memory",
-        "pt": "Salva uma cópia de segurança da memória interna do dispositivo",
-        "zh": "将鼠标板载内存完整保存为备份文件",
+        "en": "Saves a verified profile file (.invader.json) with SHA-256 integrity check",
+        "pt": "Salva um perfil verificado (.invader.json) com verificação de integridade SHA-256",
+        "zh": "导出经过 SHA-256 完整性校验的配置文件 (.invader.json)",
     },
     "set.cfg.export_toast": {
-        "en": "Configuration exported.",
-        "pt": "Configuração exportada.",
-        "zh": "配置已导出。",
+        "en": "Configuration exported to {name}.",
+        "pt": "Configuração exportada em {name}.",
+        "zh": "配置已导出至 {name}。",
     },
     "set.cfg.import": {
         "en": "Import configuration",
@@ -673,14 +692,84 @@ STRINGS = {
         "zh": "导入配置",
     },
     "set.cfg.import_sub": {
-        "en": "Loads a previously saved backup file",
-        "pt": "Carrega um arquivo de backup salvo anteriormente",
-        "zh": "读取先前保存的鼠标配置备份文件",
+        "en": "Loads and validates an exported profile (.invader.json) or legacy backup (.bin)",
+        "pt": "Carrega e valida um perfil exportado (.invader.json) ou backup legado (.bin)",
+        "zh": "导入并校验配置文件 (.invader.json) 或旧版备份 (.bin)",
     },
     "set.cfg.import_invalid": {
-        "en": "Invalid file: size does not match mouse configuration memory.",
-        "pt": "Arquivo inválido: o tamanho não corresponde à memória de configuração.",
-        "zh": "文件无效：文件大小与鼠标配置内存不匹配。",
+        "en": "Invalid file: unrecognized or incompatible mouse configuration.",
+        "pt": "Arquivo inválido: configuração não reconhecida ou incompatível com este dispositivo.",
+        "zh": "文件无效：无法识别或与当前鼠标配置不兼容。",
+    },
+    "set.cfg.import_corrupt": {
+        "en": "Corrupted file: integrity checksum verification (SHA-256) failed.",
+        "pt": "Arquivo corrompido: falha na verificação de integridade (SHA-256).",
+        "zh": "文件已损坏：SHA-256 完整性校验未通过。",
+    },
+    "set.cfg.import_unsupported": {
+        "en": "Unsupported profile format or incompatible schema version.",
+        "pt": "Formato de perfil não suportado ou versão de esquema incompatível.",
+        "zh": "不支持的配置文件格式或结构版本不兼容。",
+    },
+    "set.cfg.import_toast": {
+        "en": "Configuration imported and queued for device sync.",
+        "pt": "Configuração importada e aplicada ao dispositivo.",
+        "zh": "配置已导入并同步至鼠标。",
+    },
+    "set.cfg.import_filter": {
+        "en": "Invader Control Profiles",
+        "pt": "Perfis do Invader Control",
+        "zh": "Invader Control 配置文件",
+    },
+    "set.cfg.filter_all": {
+        "en": "All files",
+        "pt": "Todos os arquivos",
+        "zh": "所有文件",
+    },
+    "set.cfg.import_confirm_title": {
+        "en": "Import configuration?",
+        "pt": "Importar configuração?",
+        "zh": "确认导入配置？",
+    },
+    "set.cfg.import_confirm_btn": {
+        "en": "Import and apply",
+        "pt": "Importar e aplicar",
+        "zh": "导入并应用",
+    },
+    "set.cfg.summary_file": {
+        "en": "File: {name}",
+        "pt": "Arquivo: {name}",
+        "zh": "文件：{name}",
+    },
+    "set.cfg.summary_dpi": {
+        "en": "DPI stages ({n}): {vals} (active: stage {cur})",
+        "pt": "Estágios de DPI ({n}): {vals} (ativo: estágio {cur})",
+        "zh": "DPI 档位（{n} 个）：{vals}（当前：第 {cur} 档）",
+    },
+    "set.cfg.summary_rate": {
+        "en": "Polling rate: {hz} Hz  ·  Debounce: {deb} ms",
+        "pt": "Taxa de resposta: {hz} Hz  ·  Debounce: {deb} ms",
+        "zh": "回报率：{hz} Hz  ·  去抖：{deb} ms",
+    },
+    "set.cfg.summary_macros": {
+        "en": "Saved macros: {count}",
+        "pt": "Macros salvos: {count}",
+        "zh": "已保存宏：{count} 个",
+    },
+    "set.cfg.summary_exported": {
+        "en": "Exported on: {dt}",
+        "pt": "Exportado em: {dt}",
+        "zh": "导出时间：{dt}",
+    },
+    "set.cfg.summary_fw": {
+        "en": "Source firmware: {fw}",
+        "pt": "Firmware de origem: {fw}",
+        "zh": "源设备固件：{fw}",
+    },
+    "set.cfg.summary_warn": {
+        "en": "Current onboard button mappings, DPI stages, macros, and lighting will be replaced.",
+        "pt": "Os mapeamentos atuais, estágios de DPI, macros e iluminação no dispositivo serão substituídos.",
+        "zh": "当前鼠标板载内存中的按键映射、DPI 档位、宏与灯光设置将被替换。",
     },
     "set.cfg.reset": {
         "en": "Restore original configuration",
@@ -779,3 +868,9 @@ def format_duration(tens_of_seconds: int) -> str:
         return tr("dur.s", s=secs)
     m, s = divmod(secs, 60)
     return tr("dur.ms", m=m, s=s) if s else tr("dur.m", m=m)
+
+
+def format_voltage(mv: int) -> str:
+    """Formata tensão em Volts respeitando vírgula decimal em pt-BR."""
+    s = f"{mv / 1000:.2f} V"
+    return s.replace(".", ",") if _lang == "pt" else s

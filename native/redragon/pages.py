@@ -7,7 +7,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
-from . import i18n, keys, platform_utils, widgets as W
+from . import i18n, keys, platform_utils, profile, widgets as W
 from .flash import DPIStage, KeyFn, Macro, MacroEvent, N_MACROS, Shortcut
 from .i18n import tr
 from .widgets import (action_button, combo_row, group, scale_row, set_combo, set_scale, set_spin,
@@ -362,21 +362,20 @@ class SensorPage(Page):
         self.dd_n = combo_row(tr("sensor.dpi.active_count"), [str(i) for i in range(1, 9)],
                               self._n_changed, tr("sensor.dpi.active_count_sub"))
         g.add(self.dd_n)
-        chips = Gtk.Grid(column_spacing=8, row_spacing=8)
-        chips.set_column_homogeneous(True)
+        self.chips_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         for s in ("top", "bottom", "start", "end"):
-            getattr(chips, f"set_margin_{s}")(10)
+            getattr(self.chips_box, f"set_margin_{s}")(10)
+        self._chips_n = None
         self.chips = []
         for i in range(8):
             c = W.StageChip()
             c.connect("toggled", lambda b, i=i: b.get_active() and self._select(i))
             if self.chips:
                 c.set_group(self.chips[0])
-            chips.attach(c, i % 4, i // 4, 1, 1)
             self.chips.append(c)
         crow = Adw.PreferencesRow()
         crow.set_activatable(False)
-        crow.set_child(chips)
+        crow.set_child(self.chips_box)
         g.add(crow)
         self.sc_dpi = scale_row(tr("sensor.dpi.selected"), 100, 16000, 100, self._dpi,
                                 tr("sensor.dpi.range"), width=190)
@@ -433,6 +432,35 @@ class SensorPage(Page):
     def _on_layout_mode(self, mode):
         self._apply_two_col(self._cols, mode)
 
+    def _layout_chips(self, n):
+        """Organiza 1–8 níveis de DPI de forma equilibrada (1–5 em linha reta; 6=3+3; 7=4+3; 8=4+4)."""
+        if n == self._chips_n:
+            return
+        for c in self.chips:
+            p = c.get_parent()
+            if p is not None:
+                p.remove(c)
+        while (row := self.chips_box.get_first_child()) is not None:
+            self.chips_box.remove(row)
+
+        if n <= 5:
+            slices = [range(0, n)]
+        elif n == 6:
+            slices = [range(0, 3), range(3, 6)]
+        elif n == 7:
+            slices = [range(0, 4), range(4, 7)]
+        else:
+            slices = [range(0, 4), range(4, 8)]
+
+        for sl in slices:
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            row.set_homogeneous(True)
+            for i in sl:
+                self.chips[i].set_visible(True)
+                row.append(self.chips[i])
+            self.chips_box.append(row)
+        self._chips_n = n
+
     # ------------------------------------------------------------------ carga
     def refresh(self):
         f = self.f
@@ -440,6 +468,7 @@ class SensorPage(Page):
         cur = min(f.get("current_dpi"), 7)
         self.sel = min(self.sel, n - 1)
         set_combo(self.dd_n, n - 1)
+        self._layout_chips(n)
         for i, c in enumerate(self.chips):
             st = f.dpi_stage(i)
             c.set_visible(i < n)
@@ -606,7 +635,7 @@ class MacroPage(Page):
         sb_empty.set_halign(Gtk.Align.CENTER)
         sb_empty.set_margin_top(24)
         sb_empty.set_margin_bottom(24)
-        e_ico = W.MacroGlyph(44)
+        e_ico = W.MacroEmptyGlyph(44)
         e_t = Gtk.Label(label=tr("macro.empty_list"))
         e_t.add_css_class("heading")
         e_s = Gtk.Label(label=tr("macro.empty_list_sub"))
@@ -1498,24 +1527,48 @@ class SettingPage(Page):
 
     def refresh_info(self):
         b = self.ctx.backend
-        self.r_conn.set_subtitle(
-            tr("set.device.usb") if b.pid == 0xF55E else tr("set.device.dongle") if b.pid else "—"
-        )
-        self.r_fw.set_subtitle(f"{b.version[0]}.{b.version[1]:02d}" if b.version else "—")
-        self.r_id.set_subtitle(
-            f"USB 3554:{b.pid:04X}"
-            + (f"  ·  CID {b.cidmid[0]}  MID {b.cidmid[1]}  {tr('set.device.type')} {b.cidmid[2]}"
-               if b.cidmid else "")
-            if b.pid else "—"
-        )
-        if b.battery:
+        has_conn = bool(b.pid)
+        self.r_conn.set_visible(has_conn)
+        if has_conn:
+            self.r_conn.set_subtitle(
+                tr("set.device.usb") if b.pid == 0xF55E else tr("set.device.dongle")
+            )
+
+        has_fw = bool(b.version)
+        self.r_fw.set_visible(has_fw)
+        if has_fw:
+            self.r_fw.set_subtitle(f"{b.version[0]}.{b.version[1]:02d}")
+
+        id_parts = []
+        if b.vid is not None and b.pid is not None:
+            id_parts.append(f"USB {b.vid:04X}:{b.pid:04X}")
+        elif b.pid is not None:
+            id_parts.append(f"PID {b.pid:04X}")
+        if b.cidmid:
+            id_parts.append(f"CID {b.cidmid[0]}  MID {b.cidmid[1]}  {tr('set.device.type')} {b.cidmid[2]}")
+        self.r_id.set_visible(bool(id_parts))
+        if id_parts:
+            self.r_id.set_subtitle("  ·  ".join(id_parts))
+
+        has_batt = b.battery is not None
+        self.r_batt.set_visible(has_batt)
+        if has_batt:
             pct, chg, mv = b.battery
-            sub = f"{pct}%  ·  {mv / 1000:.2f} V" + (tr("batt.charging_suffix") if chg else "")
-            self.r_batt.set_subtitle(sub)
+            if b.state == "asleep":
+                self.r_batt.set_subtitle(f"{pct}%  ·  {tr('batt.asleep')}")
+            else:
+                parts = [f"{pct}%"]
+                if 2800 <= mv <= 4500:
+                    parts.append(i18n.format_voltage(mv))
+                sub = "  ·  ".join(parts)
+                if chg:
+                    sub += tr("batt.full_suffix" if pct >= 100 else "batt.charging_suffix")
+                self.r_batt.set_subtitle(sub)
             self.bar.set_value(pct)
             for c in ("batt-ok", "batt-warn", "batt-bad"):
                 self.bar.remove_css_class(c)
             self.bar.add_css_class("batt-ok" if pct > 40 else "batt-warn" if pct > 15 else "batt-bad")
+
         wireless = b.pid == 0xF5D5
         self.sw_long.set_sensitive(wireless and b.long_range is not None)
         if b.long_range is not None:
@@ -1572,21 +1625,66 @@ class SettingPage(Page):
             self.sw_auto_state()
 
     def _export(self):
-        self.ctx.save_file(tr("set.cfg.export"), "invader-pro-config.bin", self._write_export)
+        self.ctx.save_file(
+            tr("set.cfg.export"),
+            profile.default_export_filename(),
+            self._write_export,
+            filters=[(tr("set.cfg.import_filter"), ["*.invader.json", "*.json"])],
+        )
 
     def _write_export(self, path):
-        with open(path, "wb") as fh:
-            fh.write(bytes(self.f.raw))
-        self.ctx.toast(tr("set.cfg.export_toast"))
+        if not path.lower().endswith(".json"):
+            path = f"{path}.invader.json"
+        b = self.ctx.backend
+        text = profile.export_profile(bytes(self.f.raw), vid=b.vid, pid=b.pid, firmware=b.version)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        self.ctx.toast(tr("set.cfg.export_toast", name=os.path.basename(path)))
 
     def _import(self):
-        self.ctx.open_file(tr("set.cfg.import"), self._read_import)
+        self.ctx.open_file(
+            tr("set.cfg.import"),
+            self._read_import,
+            filters=[
+                (tr("set.cfg.import_filter"), ["*.invader.json", "*.json", "*.bin"]),
+                (tr("set.cfg.filter_all"), ["*"]),
+            ],
+        )
 
     def _read_import(self, path):
-        data = open(path, "rb").read()
-        if len(data) != len(self.f.raw):
-            self.ctx.toast(tr("set.cfg.import_invalid"))
+        try:
+            loaded = profile.load_profile(path)
+        except profile.ProfileError as e:
+            self.ctx.toast(tr(e.code))
             return
-        self.f.raw[:] = data
-        self.ctx.refresh_all()
-        self.changed()
+
+        sm = loaded.summary
+        vals = " / ".join(str(v) for v in sm["dpi_values"])
+        lines = [
+            tr("set.cfg.summary_file", name=loaded.filename),
+            tr("set.cfg.summary_dpi", n=sm["active_dpi_stages"], vals=vals, cur=sm["current_dpi_stage"]),
+            tr("set.cfg.summary_rate", hz=sm["polling_rate_hz"], deb=sm["debounce_ms"]),
+            tr("set.cfg.summary_macros", count=sm["macros_count"]),
+        ]
+        if loaded.exported_at:
+            lines.append(tr("set.cfg.summary_exported", dt=loaded.exported_at))
+        if loaded.firmware:
+            lines.append(tr("set.cfg.summary_fw", fw=loaded.firmware))
+        lines.append("")
+        lines.append(tr("set.cfg.summary_warn"))
+
+        dlg = Adw.AlertDialog.new(tr("set.cfg.import_confirm_title"), "\n".join(lines))
+        dlg.add_response("cancel", tr("common.cancel"))
+        dlg.add_response("import", tr("set.cfg.import_confirm_btn"))
+        dlg.set_response_appearance("import", Adw.ResponseAppearance.SUGGESTED)
+        dlg.set_default_response("cancel")
+        dlg.set_close_response("cancel")
+
+        def done(d, res):
+            if d.choose_finish(res) == "import" and self.f is not None:
+                self.f.raw[:] = loaded.raw
+                self.ctx.refresh_all()
+                self.changed()
+                self.ctx.toast(tr("set.cfg.import_toast"))
+
+        dlg.choose(self.ctx.win, None, done)

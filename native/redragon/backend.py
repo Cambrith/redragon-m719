@@ -21,7 +21,7 @@ from gi.repository import GLib
 from . import platform_utils
 from .flash import Flash
 from .i18n import tr
-from .protocol import DeviceError, Mouse, find_hidraw
+from .protocol import DeviceError, Mouse, VID, find_hidraw
 
 BACKUP_DIR = platform_utils.data_dir()
 POLL_S = 4.0      # bateria e presenca ao vivo (evita saturar o receptor 2.4G)
@@ -129,6 +129,7 @@ class Backend:
         self.version = None
         self.cidmid = None
         self.long_range = None
+        self.vid = None
         self.pid = None
         self.autosave = True
         self.q = queue.Queue()
@@ -203,6 +204,11 @@ class Backend:
             pass
         self.mouse = None
         self.flash = None
+        self.vid = None
+        self.pid = None
+        self.version = None
+        self.cidmid = None
+        self.battery = None
         self._sleep_misses = 0
         self._batt_tracker.reset()
         self._set_state("offline", msg or tr("wait.offline.lost"))
@@ -225,7 +231,7 @@ class Backend:
                 self.mouse = None
             self._set_state("searching", tr("wait.searching.sub"))
             m = Mouse().open()
-            self.mouse, self.pid = m, m.pid
+            self.mouse, self.vid, self.pid = m, VID, m.pid
             # Confere duas vezes rapidamente antes de exibir a tela de repouso
             online = m.online()
             if not online and not self._stop:
@@ -241,14 +247,17 @@ class Backend:
                     m.close()
                     m = Mouse(new_path).open()
                     m.pid = new_pid
-                    self.mouse, self.pid = m, m.pid
+                    self.mouse, self.vid, self.pid = m, VID, m.pid
                 online = m.online()
             self._set_state("reading", tr("wait.reading.sub"))
             try:
                 m.set_pc_driver_status(True)
             except DeviceError:
                 pass
-            self.version = m.version()
+            try:
+                self.version = m.version()
+            except DeviceError:
+                self.version = None
             try:
                 self.cidmid = m.cid_mid()
             except DeviceError:
@@ -294,6 +303,7 @@ class Backend:
     def _connect_demo(self):
         demo = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "res", "demo-flash.bin")
         self.flash = Flash(open(demo, "rb").read())
+        self.vid = VID
         self.version, self.pid, self.battery, self.cidmid = (4, 1), 0xF5D5, (82, False, 4000), (23, 41, 21)
         self.long_range = False
         self._emit("battery", *self.battery)
@@ -332,7 +342,7 @@ class Backend:
                 old.close()
             except OSError:
                 pass
-        self.mouse, self.pid = m, new_pid
+        self.mouse, self.vid, self.pid = m, VID, new_pid
         self._sleep_misses = 0
         try:
             m.set_pc_driver_status(True)

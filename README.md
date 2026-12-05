@@ -29,8 +29,8 @@
   - Real-time **battery percentage & voltage (mV)** tracking using a Li-ion discharge curve with smoothing in the header bar and Settings.
   - Live synchronization when physical mouse buttons (DPI+ / DPI−, Wheel + Side forward/back) are pressed.
   - Silent differential autosave (writes only modified flash ranges and verifies every write).
-  - Automatic factory backup on first connection (`flash-original.bin`) plus manual profile Export / Import.
-  - **2.4G Long-Range Mode**, button debounce tuning (`0–20 ms`), sleep timeout (`10 s` to `40 min`), native autostart (`XDG autostart` on Linux, `HKCU\...\Run` on Windows, `LaunchAgents` on macOS), and one-click shortcut to your OS/desktop environment's system mouse settings (KDE Plasma, GNOME, XFCE, Cinnamon, MATE, LXQt, COSMIC, Pantheon, Deepin, Windows, macOS).
+  - Automatic factory backup on first connection (`flash-original.bin`) plus verified profile Export / Import (`.invader.json` with SHA-256 integrity check and legacy `.bin` support).
+  - **2.4 GHz Long-Range Mode**, button debounce tuning (`0–20 ms`), sleep timeout (`10 s` to `40 min`), native autostart (`XDG autostart` on Linux, `HKCU\...\Run` on Windows, `LaunchAgents` on macOS), and one-click shortcut to your OS/desktop environment's system mouse settings (KDE Plasma, GNOME, XFCE, Cinnamon, MATE, LXQt, COSMIC, Pantheon, Deepin, Windows, macOS).
 - **Full EN, 简体中文 & PT-BR Localization:**
   - Defaults to **English** on first launch and lets you smoothly switch live between **English**, **简体中文**, and **Português (Brasil)** at any time without restarting, losing your active tab, or disconnecting the mouse.
 
@@ -40,7 +40,7 @@
 
 | Connection Mode | USB `VID:PID` | HID Interface | Support |
 | --- | --- | --- | --- |
-| **2.4G Wireless Receiver** | `3554:F5D5` | Vendor collection `0xFF02` (Report ID `0x08`) | Full (including Long-Range Mode) |
+| **2.4 GHz Wireless Receiver** | `3554:F5D5` | Vendor collection `0xFF02` (Report ID `0x08`) | Full (including Long-Range Mode) |
 | **USB-C Cable (Wired)** | `3554:F55E` | Vendor collection `0xFF02` (Report ID `0x08`) | Full (prioritized when connected) |
 | **Bluetooth 5.1** | — | — | Usage only (mouse firmware does not expose configuration over BT) |
 
@@ -90,7 +90,7 @@
    sudo udevadm control --reload-rules
    sudo udevadm trigger
    ```
-   Unplug and reconnect the 2.4G receiver or USB-C cable afterward.
+   Unplug and reconnect the 2.4 GHz receiver or USB-C cable afterward.
 
 2. *(Optional)* Install the desktop menu entry and multi-resolution app icons for your desktop environment (KDE Plasma, GNOME, XFCE, Cinnamon, MATE, LXQt, etc.):
    ```bash
@@ -187,8 +187,9 @@ To preview and test the complete UI on Linux, macOS, or Windows without hardware
 │   │   ├── keys.py                    # Cross-platform evdev / Gdk.KEY_* → HID tables
 │   │   ├── pages.py                   # Buttons, Sensor, Macros, Lighting & Settings views
 │   │   ├── platform_utils.py          # Linux / Windows / macOS paths, autostart & mouse panel
+│   │   ├── profile.py                 # Verified .invader.json profile export/import & .bin validation
 │   │   ├── protocol.py                # 17-byte HID protocol (Linux hidraw & Win/macOS hidapi)
-│   │   └── widgets.py                 # Dark theme CSS, MousePhoto, SyncRing, ColorPicker & MacroGlyph
+│   │   └── widgets.py                 # Dark theme CSS, MousePhoto, SyncRing, ColorPicker & MacroGlyphs
 │   ├── res/                           # Visual assets and demo flash image
 │   └── tools/                         # HID inspection utilities (DPI and buttons)
 └── docs/                              # Hardware analysis, HID protocol & test reports

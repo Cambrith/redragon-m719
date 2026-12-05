@@ -74,10 +74,10 @@ window.layout-compact .rd-tabs button {{ padding: 5px 10px; }}
 row.selected-key {{ background: alpha({RED}, .16); }}
 row.selected-key .keynum {{ background: #fff; color: {RED}; }}
 
-.stage {{ padding: 10px 6px; min-width: 78px; border-radius: 12px; }}
-window.layout-wide .stage {{ padding: 12px 10px; min-width: 92px; }}
+.stage {{ padding: 9px 4px; min-width: 0; border-radius: 12px; }}
+window.layout-wide .stage {{ padding: 11px 6px; min-width: 0; }}
 .stage:checked {{ background: alpha({RED}, .2); box-shadow: inset 0 0 0 2px {RED}; }}
-.stage .dpi {{ font-weight: 800; font-size: 15px; }}
+.stage .dpi {{ font-weight: 800; font-size: 14.5px; }}
 .stage .cur {{ font-size: 11px; color: #ff8a84; }}
 .bigvalue {{ font-size: 22px; font-weight: 800; }}
 .dim {{ color: #9a9aa4; }}
@@ -97,14 +97,21 @@ window.layout-wide .stage {{ padding: 12px 10px; min-width: 92px; }}
 .color-swatch-preset:hover {{ border-color: alpha(#ffffff, .45); }}
 .color-swatch-preset.active {{ border-color: #ffffff; background: alpha(#ffffff, .14); }}
 .color-preview-bar {{ background: alpha(#ffffff, .04); border: 1px solid alpha(#ffffff, .08);
-    border-radius: 12px; padding: 10px 12px; }}
+    border-radius: 12px; padding: 12px; }}
 .color-preview-hex {{ font-family: monospace; font-size: 14px; font-weight: 800; color: #f2f2f6; }}
 .color-preview-rgba {{ font-family: monospace; font-size: 11.5px; color: #9a9aa6; }}
+.color-copy-row {{ border-top: 1px solid alpha(#ffffff, .07); padding-top: 10px; margin-top: 2px; }}
+.color-mode-seg button {{ padding: 3px 10px; min-height: 26px; min-width: 44px;
+    font-size: 11px; font-weight: 700; }}
+.color-mode-seg button:checked {{ background: alpha({RED}, .20); color: #ff6a64;
+    border-color: alpha({RED}, .45); }}
 .copy-btn {{ background: alpha(#ffffff, .06); border: 1px solid alpha(#ffffff, .10);
-    border-radius: 8px; padding: 4px 10px; min-height: 28px; min-width: 68px;
-    font-size: 11px; font-weight: 700; color: #d4d4de; }}
-.copy-btn:hover {{ background: alpha(#ffffff, .12); color: #ffffff; }}
-.copy-btn.copy-ok {{ background: alpha(#3fd47c, .18); border-color: alpha(#3fd47c, .45); color: #67e69b; }}
+    border-radius: 9px; padding: 6px 12px; min-height: 32px;
+    font-size: 12px; font-weight: 700; color: #d4d4de;
+    transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease; }}
+.copy-btn:hover {{ background: alpha(#ffffff, .12); border-color: alpha(#ffffff, .20); color: #ffffff; }}
+.copy-btn.copy-ok {{ background: alpha(#3fd47c, .18); border-color: alpha(#3fd47c, .55);
+    color: #70ee9f; box-shadow: 0 0 0 1px alpha(#3fd47c, .20); }}
 
 /* Macro studio */
 .studio-card {{ background: #1d1d23; border: 1px solid alpha(#ffffff, .07);
@@ -397,7 +404,9 @@ class ColorPickerDialog(Adw.Window):
         super().__init__(transient_for=parent, modal=True, resizable=False, default_width=430)
         self.on_apply = on_apply
         self._syncing = False
+        self._rgba_mode = False
         self._copy_timers = {}
+        self._copy_anims = {}
         r, g, b = [max(0, min(255, int(c))) for c in initial_rgb]
         self.h, self.s, self.v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
         self.rgb = (r, g, b)
@@ -439,20 +448,28 @@ class ColorPickerDialog(Adw.Window):
         self._attach_drag(self.hue_area, self._hue_pick)
         body.append(self.hue_area)
 
-        # ---- 3. Barra de Alfa / Intensidade (RGBA)
+        # ---- 3. Barra de Alfa / Intensidade (opcional, visível no modo RGBA)
         self.alpha_area = Gtk.DrawingArea()
         self.alpha_area.set_content_width(self.ALPHA_W)
         self.alpha_area.set_content_height(self.ALPHA_H)
         self.alpha_area.set_draw_func(self._draw_alpha)
         self.alpha_area.set_cursor(Gdk.Cursor.new_from_name("pointer"))
+        self.alpha_area.set_tooltip_text(tr("color.alpha_tip"))
         self._attach_drag(self.alpha_area, self._alpha_pick)
-        body.append(self.alpha_area)
+        self.alpha_bar_rev = Gtk.Revealer()
+        self.alpha_bar_rev.set_transition_type(Gtk.RevealerTransitionType.SLIDE_DOWN)
+        self.alpha_bar_rev.set_transition_duration(180)
+        self.alpha_bar_rev.set_reveal_child(False)
+        self.alpha_bar_rev.set_child(self.alpha_area)
+        body.append(self.alpha_bar_rev)
 
-        # ---- 4. Card unificado de Prévia + Leituras + Copiar sem salto de layout
-        pcard = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        # ---- 4. Card unificado de Prévia + Leituras + Alternador RGB/RGBA + Copiar animado
+        pcard = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         pcard.add_css_class("color-preview-bar")
-        self.preview = Swatch(44, 44, self.rgb, self.alpha)
-        pcard.append(self.preview)
+
+        top_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        self.preview = Swatch(44, 44, self.rgb, self._effective_alpha())
+        top_row.append(self.preview)
 
         readout_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         readout_col.set_valign(Gtk.Align.CENTER)
@@ -463,29 +480,61 @@ class ColorPickerDialog(Adw.Window):
         self.pv_rgba.add_css_class("color-preview-rgba")
         readout_col.append(self.pv_hex)
         readout_col.append(self.pv_rgba)
-        pcard.append(readout_col)
+        top_row.append(readout_col)
 
-        copy_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        copy_box.set_valign(Gtk.Align.CENTER)
+        mode_seg = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        mode_seg.add_css_class("linked")
+        mode_seg.add_css_class("color-mode-seg")
+        mode_seg.set_valign(Gtk.Align.CENTER)
+        self.btn_mode_rgb = Gtk.ToggleButton(label=tr("color.mode.rgb"))
+        self.btn_mode_rgba = Gtk.ToggleButton(label=tr("color.mode.rgba"))
+        self.btn_mode_rgba.set_group(self.btn_mode_rgb)
+        self.btn_mode_rgb.set_active(True)
+        self.btn_mode_rgba.connect("toggled", lambda b: self._set_rgba_mode(b.get_active()))
+        mode_seg.append(self.btn_mode_rgb)
+        mode_seg.append(self.btn_mode_rgba)
+        top_row.append(mode_seg)
+        pcard.append(top_row)
+
+        copy_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        copy_row.add_css_class("color-copy-row")
+        copy_row.set_homogeneous(True)
         self.copy_btns = {}
-        for kind, lbl_key in (("hex", "color.copy_hex"), ("rgba", "color.copy_rgba")):
+        for kind, lbl_key in (("hex", "color.copy_hex"), ("rgb", "color.copy_rgb")):
             cb = Gtk.Button()
             cb.add_css_class("copy-btn")
-            cbox = Gtk.Box(spacing=5)
-            cbox.set_halign(Gtk.Align.CENTER)
-            ico = Gtk.Image.new_from_icon_name("edit-copy-symbolic")
-            ico.set_pixel_size(12)
-            lbl = Gtk.Label(label=tr(lbl_key))
-            cbox.append(ico)
-            cbox.append(lbl)
-            cb.set_child(cbox)
+            st = Gtk.Stack()
+            st.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+            st.set_transition_duration(160)
+            st.set_hhomogeneous(True)
+
+            idle_box = Gtk.Box(spacing=6)
+            idle_box.set_halign(Gtk.Align.CENTER)
+            idle_ico = Gtk.Image.new_from_icon_name("edit-copy-symbolic")
+            idle_ico.set_pixel_size(13)
+            idle_lbl = Gtk.Label(label=tr(lbl_key))
+            idle_box.append(idle_ico)
+            idle_box.append(idle_lbl)
+            st.add_named(idle_box, "idle")
+
+            ok_box = Gtk.Box(spacing=6)
+            ok_box.set_halign(Gtk.Align.CENTER)
+            ok_ico = Gtk.Image.new_from_icon_name("object-select-symbolic")
+            ok_ico.set_pixel_size(13)
+            ok_lbl = Gtk.Label(label=tr("color.copied"))
+            ok_box.append(ok_ico)
+            ok_box.append(ok_lbl)
+            st.add_named(ok_box, "ok")
+
+            st.set_visible_child_name("idle")
+            cb.set_child(st)
             cb.connect("clicked", lambda *_b, k=kind: self._copy_value(k))
-            copy_box.append(cb)
-            self.copy_btns[kind] = (cb, ico)
-        pcard.append(copy_box)
+            copy_row.append(cb)
+            self.copy_btns[kind] = (cb, st, idle_lbl)
+        pcard.append(copy_row)
         body.append(pcard)
 
-        # ---- 5. Grade espaçosa de 2 linhas (HEX + A% na linha 1; R / G / B na linha 2)
+        # ---- 5. Grade espaçosa de 2 linhas (HEX + A% opcional na linha 1; R / G / B na linha 2)
         row1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         hex_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
         hex_col.set_hexpand(True)
@@ -511,7 +560,12 @@ class ColorPickerDialog(Adw.Window):
         self.alpha_spin.connect("value-changed", self._on_alpha_spin_changed)
         a_col.append(a_lbl)
         a_col.append(self.alpha_spin)
-        row1.append(a_col)
+        self.alpha_spin_rev = Gtk.Revealer()
+        self.alpha_spin_rev.set_transition_type(Gtk.RevealerTransitionType.SLIDE_LEFT)
+        self.alpha_spin_rev.set_transition_duration(160)
+        self.alpha_spin_rev.set_reveal_child(False)
+        self.alpha_spin_rev.set_child(a_col)
+        row1.append(self.alpha_spin_rev)
         body.append(row1)
 
         row2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
@@ -570,6 +624,9 @@ class ColorPickerDialog(Adw.Window):
         for tid in list(self._copy_timers.values()):
             GLib.source_remove(tid)
         self._copy_timers.clear()
+        for anim in list(self._copy_anims.values()):
+            anim.skip()
+        self._copy_anims.clear()
         return False
 
     @staticmethod
@@ -626,42 +683,68 @@ class ColorPickerDialog(Adw.Window):
         self.s, self.v = s, v
         self._refresh_controls()
 
+    def _effective_alpha(self) -> float:
+        return self.alpha if self._rgba_mode else 1.0
+
+    def _set_rgba_mode(self, on: bool):
+        on = bool(on)
+        if on == self._rgba_mode:
+            return
+        self._rgba_mode = on
+        self.alpha_bar_rev.set_reveal_child(on)
+        self.alpha_spin_rev.set_reveal_child(on)
+        _, _, rgb_lbl = self.copy_btns["rgb"]
+        rgb_lbl.set_text(tr("color.copy_rgba" if on else "color.copy_rgb"))
+        self._refresh_controls()
+
     def _hex_text(self):
         base = f"#{self.rgb[0]:02X}{self.rgb[1]:02X}{self.rgb[2]:02X}"
-        if self.alpha < 0.999:
+        if self._rgba_mode and self.alpha < 0.999:
             return base + f"{round(self.alpha * 255):02X}"
         return base
 
-    def _rgba_text(self):
-        return f"rgba({self.rgb[0]}, {self.rgb[1]}, {self.rgb[2]}, {self.alpha:.2f})"
+    def _rgb_text(self):
+        if self._rgba_mode:
+            return f"rgba({self.rgb[0]}, {self.rgb[1]}, {self.rgb[2]}, {self.alpha:.2f})"
+        return f"rgb({self.rgb[0]}, {self.rgb[1]}, {self.rgb[2]})"
 
     def _copy_value(self, kind):
-        txt = self._hex_text() if kind == "hex" else self._rgba_text()
+        txt = self._hex_text() if kind == "hex" else self._rgb_text()
         disp = Gdk.Display.get_default()
         if disp is not None:
             disp.get_clipboard().set(txt)
-        cb, ico = self.copy_btns[kind]
-        ico.set_from_icon_name("object-select-symbolic")
+        cb, st, _ = self.copy_btns[kind]
+        st.set_visible_child_name("ok")
         cb.add_css_class("copy-ok")
+        prev_anim = self._copy_anims.pop(kind, None)
+        if prev_anim is not None:
+            prev_anim.skip()
+        target = Adw.PropertyAnimationTarget.new(cb, "opacity")
+        anim = Adw.TimedAnimation.new(cb, 0.72, 1.0, 160, target)
+        anim.set_easing(Adw.Easing.EASE_OUT_CUBIC)
+        anim.connect("done", lambda *_, k=kind, a=anim: self._copy_anims.pop(k, None) if self._copy_anims.get(k) is a else None)
+        self._copy_anims[kind] = anim
+        anim.play()
         if kind in self._copy_timers:
             GLib.source_remove(self._copy_timers[kind])
-        self._copy_timers[kind] = GLib.timeout_add(1200, lambda k=kind: self._reset_copy(k))
+        self._copy_timers[kind] = GLib.timeout_add(1350, lambda k=kind: self._reset_copy(k))
 
     def _reset_copy(self, kind):
         self._copy_timers.pop(kind, None)
         if kind in self.copy_btns:
-            cb, ico = self.copy_btns[kind]
-            ico.set_from_icon_name("edit-copy-symbolic")
+            cb, st, _ = self.copy_btns[kind]
+            st.set_visible_child_name("idle")
             cb.remove_css_class("copy-ok")
         return False
 
     def _refresh_controls(self, skip_hex=False):
         self._syncing = True
         try:
-            self.preview.set_rgb(self.rgb, self.alpha)
+            eff_alpha = self._effective_alpha()
+            self.preview.set_rgb(self.rgb, eff_alpha)
             htxt = self._hex_text()
             self.pv_hex.set_text(htxt)
-            self.pv_rgba.set_text(self._rgba_text())
+            self.pv_rgba.set_text(self._rgb_text())
             if not skip_hex:
                 self.hex_entry.set_text(htxt)
             for comp, val in zip(("R", "G", "B"), self.rgb):
@@ -697,6 +780,8 @@ class ColorPickerDialog(Adw.Window):
                     self.alpha = int(txt[6:8], 16) / 255.0
             except ValueError:
                 return
+            if len(txt) == 8 and not self._rgba_mode:
+                self.btn_mode_rgba.set_active(True)
             r, g, b = rgb
             self.rgb = rgb
             h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
@@ -707,7 +792,8 @@ class ColorPickerDialog(Adw.Window):
 
     def _apply(self, *_):
         cb = self.on_apply
-        out_rgb = tuple(max(0, min(255, round(c * self.alpha))) for c in self.rgb)
+        eff_alpha = self._effective_alpha()
+        out_rgb = tuple(max(0, min(255, round(c * eff_alpha))) for c in self.rgb)
         self.close()
         if cb:
             cb(out_rgb)
@@ -890,9 +976,12 @@ class BatteryChip(Gtk.Box):
     def set_value(self, pct, charging, mv):
         self.pct, self.charging, self.mv = pct, charging, mv
         self.lb.set_text(f"{pct}%")
-        tip = tr("batt.tooltip", pct=pct, v=mv / 1000)
+        if 2800 <= mv <= 4500:
+            tip = tr("batt.tooltip", pct=pct, v=i18n.format_voltage(mv))
+        else:
+            tip = tr("batt.tooltip_novolt", pct=pct)
         if charging:
-            tip += tr("batt.charging_suffix")
+            tip += tr("batt.full_suffix" if pct >= 100 else "batt.charging_suffix")
         self.set_tooltip_text(tip)
         self.icon.queue_draw()
 
@@ -939,7 +1028,7 @@ class StageChip(Gtk.ToggleButton):
         box.set_halign(Gtk.Align.CENTER)
         self.dpi = Gtk.Label(label="")
         self.dpi.add_css_class("dpi")
-        self.bar = Swatch(46, 5)
+        self.bar = Swatch(36, 5)
         self.cur = Gtk.Label(label=" ")
         self.cur.add_css_class("cur")
         box.append(self.dpi)
@@ -1400,6 +1489,73 @@ class MacroGlyph(Gtk.DrawingArea):
         cr.set_source_rgba(0.92, 0.92, 0.96, 0.55)
         cr.move_to(left_x + bw * 0.26, bot_y + bh * 0.5)
         cr.line_to(left_x + bw * 0.74, bot_y + bh * 0.5)
+        cr.stroke()
+
+        cr.restore()
+
+
+class MacroEmptyGlyph(Gtk.DrawingArea):
+    """Emblema vetorial minimalista para a lista lateral vazia de macros (distinto do MacroGlyph)."""
+
+    def __init__(self, size=44):
+        super().__init__()
+        self._size = int(size)
+        self.set_content_width(self._size)
+        self.set_content_height(self._size)
+        self.set_halign(Gtk.Align.CENTER)
+        self.set_valign(Gtk.Align.CENTER)
+        self.set_draw_func(self._draw)
+
+    def _draw(self, _area, cr, w, h):
+        s = min(w, h)
+        ox = (w - s) / 2.0
+        oy = (h - s) / 2.0
+        cr.save()
+        cr.translate(ox, oy)
+
+        pad = 2.0
+        box_s = s - 2 * pad
+        r = box_s * 0.24
+        _rounded_rect(cr, pad, pad, box_s, box_s, r)
+        cr.set_source_rgba(0.16, 0.16, 0.21, 0.88)
+        cr.fill_preserve()
+        cr.set_line_width(1.1)
+        cr.set_source_rgba(1.0, 1.0, 1.0, 0.09)
+        cr.stroke()
+
+        # Três linhas discretas representando slots de lista vazios
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        lx0 = s * 0.27
+        for idx, (yf, lw) in enumerate(((0.34, 0.44), (0.50, 0.36), (0.66, 0.26))):
+            yc = s * yf
+            cr.new_sub_path()
+            cr.arc(s * 0.20, yc, max(1.1, s * 0.032), 0, math.tau)
+            cr.set_source_rgba(0.75, 0.75, 0.84, 0.35 if idx > 0 else 0.55)
+            cr.fill()
+            cr.set_line_width(max(1.4, s * 0.048))
+            cr.set_source_rgba(0.75, 0.75, 0.84, 0.28 if idx > 0 else 0.42)
+            cr.move_to(lx0, yc)
+            cr.line_to(lx0 + s * lw, yc)
+            cr.stroke()
+
+        # Distintivo circular '+' em destaque Redragon no canto inferior direito
+        bx, by, br = s * 0.74, s * 0.74, s * 0.18
+        cr.new_sub_path()
+        cr.arc(bx, by, br + 1.5, 0, math.tau)
+        cr.set_source_rgba(0.08, 0.08, 0.10, 0.85)
+        cr.fill()
+        cr.new_sub_path()
+        cr.arc(bx, by, br, 0, math.tau)
+        cr.set_source_rgba(1.0, 0.12, 0.09, 0.92)
+        cr.fill()
+
+        cr.set_line_width(max(1.4, s * 0.045))
+        cr.set_source_rgb(1.0, 1.0, 1.0)
+        arm = br * 0.48
+        cr.move_to(bx - arm, by)
+        cr.line_to(bx + arm, by)
+        cr.move_to(bx, by - arm)
+        cr.line_to(bx, by + arm)
         cr.stroke()
 
         cr.restore()

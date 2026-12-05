@@ -71,12 +71,29 @@ class Ctx:
     def set_key_capture(self, fn):
         self.win.key_capture = fn
 
-    def save_file(self, title, name, cb):
+    @staticmethod
+    def _apply_filters(dlg, filters):
+        if not filters:
+            return
+        store = Gio.ListStore.new(Gtk.FileFilter)
+        for name, patterns in filters:
+            ff = Gtk.FileFilter()
+            ff.set_name(name)
+            for pat in patterns:
+                ff.add_pattern(pat)
+            store.append(ff)
+        dlg.set_filters(store)
+        if store.get_n_items() > 0:
+            dlg.set_default_filter(store.get_item(0))
+
+    def save_file(self, title, name, cb, filters=None):
         d = Gtk.FileDialog(title=title, initial_name=name)
+        self._apply_filters(d, filters)
         d.save(self.win, None, lambda dlg, res: self._done(dlg, res, cb, True))
 
-    def open_file(self, title, cb):
+    def open_file(self, title, cb, filters=None):
         d = Gtk.FileDialog(title=title)
+        self._apply_filters(d, filters)
         d.open(self.win, None, lambda dlg, res: self._done(dlg, res, cb, False))
 
     def _done(self, dlg, res, cb, save):
@@ -485,6 +502,7 @@ class MainWindow(Adw.ApplicationWindow):
                 self.root_stack.set_visible_child_name("main")
                 if state == "asleep":
                     self.batt.set_unknown(tr("batt.asleep"))
+                self.pages[4].refresh_info()
             else:
                 self.root_stack.set_visible_child_name("wait")
                 self.wait_ring.set_state(state)
