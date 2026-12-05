@@ -13,6 +13,7 @@ Eventos para a interface (via notify(evento, *args), na thread da interface):
 import math
 import os
 import queue
+import sys
 import threading
 import time
 
@@ -22,15 +23,18 @@ from . import platform_utils
 from .flash import Flash
 from .i18n import tr
 from .profile import validate_raw_flash
-from .protocol import BT_PID, BT_VID, DeviceError, Mouse, VID, find_bluetooth, find_hidraw
+from .protocol import BT_PID, BT_VID, DeviceError, Mouse, VID, find_bluetooth, find_hidraw, has_linux_bluetooth_hidraw
 
 BACKUP_DIR = platform_utils.data_dir()
 LAST_FLASH_FILE = os.path.join(BACKUP_DIR, "last-flash.bin")
 STAGED_BASE_FILE = os.path.join(BACKUP_DIR, "staged-base.bin")
 STAGED_FLASH_FILE = os.path.join(BACKUP_DIR, "staged-flash.bin")
-POLL_S = 4.0      # bateria e presenca ao vivo (evita saturar o receptor 2.4G)
-BT_POLL_S = 2.0   # presença BT, bateria BLE e retorno para 2,4 GHz / USB-C
-SLEEP_MISSES = 3  # falhas consecutivas antes de considerar o mouse dormindo
+POLL_S = 2.5           # bateria e presenca ao vivo (suave no receptor 2,4 GHz)
+SLEEP_POLL_S = 0.8     # verificacao rapida ao entrar/sair de repouso
+TRANSPORT_POLL_S = 0.6 # deteccao rapida de troca de transporte (apenas sysfs local)
+BT_FAST_POLL_S = 0.6   # deteccao rapida de USB-C / 2,4 GHz / desconexao BT
+BT_POLL_S = 2.0        # leitura periodica de bateria BLE via BlueZ
+SLEEP_MISSES = 2       # falhas consecutivas antes de considerar repouso/desligado
 
 # Curva de descarga Li-ion 3.7V (milivolts -> porcentagem real)
 _LIION_CURVE = (
@@ -201,7 +205,10 @@ class Backend:
         self._stop = False
         self._save_src = None
         self._last_poll = 0.0
+        self._last_transport_poll = 0.0
         self._bt_poll_t = 0.0
+        self._bt_fast_poll_t = 0.0
+        self._bt_dongle_probe_t = 0.0
         self._ignore_until = 0.0
         self._sleep_misses = 0
         self._fast_reconnect = False
@@ -273,6 +280,8 @@ class Backend:
                 if self.state != "bluetooth":
                     self._service()
             except OSError as e:
+                if self.flash is not None and self._try_seamless_handoff():
+                    continue
                 self._lost(str(e))
             except DeviceError:
                 # Timeout pontual no link 2.4G nao significa que o receptor foi desconectado:
@@ -286,6 +295,43 @@ class Backend:
                             self._register_miss()
                 except (DeviceError, OSError):
                     self._register_miss()
+
+    def _try_seamless_handoff(self) -> bool:
+        """Tenta migrar diretamente para outro transporte ativo antes de exibir offline."""
+        if self.mouse:
+            try:
+                self.mouse.close()
+            except OSError:
+                pass
+            self.mouse = None
+        new_path, new_pid = find_hidraw()
+        if new_path:
+            m = None
+            handed_off = False
+            try:
+                m = Mouse(new_path).open()
+                m.pid = new_pid
+                if m.online(timeout=0.35, retries=1):
+                    if self._switch_device(new_path, new_pid, opened_mouse=m):
+                        handed_off = True
+                        try:
+                            self._merge(HEADER_RANGES)
+                        except DeviceError:
+                            pass
+                        return True
+            except (DeviceError, OSError):
+                pass
+            finally:
+                if m is not None and not handed_off:
+                    try:
+                        m.close()
+                    except OSError:
+                        pass
+        bt = find_bluetooth()
+        if bt is not None:
+            self._enter_bluetooth(bt, keep_flash=True)
+            return True
+        return False
 
     def _register_miss(self):
         self._sleep_misses += 1
@@ -469,6 +515,7 @@ class Backend:
             if self.mouse:
                 self.mouse.close()
                 self.mouse = None
+            self.conn_mode = None
             self._set_state("searching", tr("wait.searching.sub"))
             path, pid = find_hidraw()
             if not path:
@@ -494,7 +541,8 @@ class Backend:
             while not online:     # mouse sem fio dorme: so o receptor responde
                 if self._stop:
                     return False
-                self._set_state("waking", tr("wait.waking.sub"))
+                if self.state != "waking":
+                    self._set_state("waking", tr("wait.waking.sub"))
                 time.sleep(0.8)
                 new_path, new_pid = find_hidraw()
                 if new_path and (new_path, new_pid) != (m.path, m.pid):
@@ -560,32 +608,58 @@ class Backend:
     def _service_bluetooth(self):
         if os.environ.get("RD_DEMO"):
             return
-        if time.time() - self._bt_poll_t < BT_POLL_S:
+        now = time.time()
+        do_fast = (now - self._bt_fast_poll_t >= BT_FAST_POLL_S)
+        do_slow = (now - self._bt_poll_t >= BT_POLL_S)
+        if not do_fast and not do_slow:
             return
-        self._bt_poll_t = time.time()
 
-        # 1. Verifica se USB-C foi conectado ou se o mouse voltou para o receptor 2,4 GHz
-        new_path, new_pid = find_hidraw()
-        if new_path:
-            m = None
-            handed_off = False
-            try:
-                m = Mouse(new_path).open()
-                m.pid = new_pid
-                if m.online(timeout=0.35, retries=1):
-                    handed_off = True
-                    self._finish_hid_connect(m, new_pid)
-                    return
-            except (DeviceError, OSError):
-                pass
-            finally:
-                if m is not None and not handed_off:
+        if do_fast:
+            self._bt_fast_poll_t = now
+            bt_still_hid = (not sys.platform.startswith("linux")) or has_linux_bluetooth_hidraw()
+
+            # 1. Verifica se USB-C foi conectado ou se o mouse voltou para o receptor 2,4 GHz
+            new_path, new_pid = find_hidraw()
+            if new_path:
+                should_probe = (
+                    new_pid == 0xF55E
+                    or not bt_still_hid
+                    or (now - self._bt_dongle_probe_t >= 1.2)
+                )
+                if should_probe:
+                    if new_pid == 0xF5D5:
+                        self._bt_dongle_probe_t = now
+                    m = None
+                    handed_off = False
                     try:
-                        m.close()
-                    except OSError:
+                        m = Mouse(new_path).open()
+                        m.pid = new_pid
+                        if m.online(timeout=0.3, retries=1):
+                            handed_off = True
+                            self._finish_hid_connect(m, new_pid)
+                            return
+                    except (DeviceError, OSError):
                         pass
+                    finally:
+                        if m is not None and not handed_off:
+                            try:
+                                m.close()
+                            except OSError:
+                                pass
 
-        # 2. Atualiza status/bateria Bluetooth via BlueZ / hidapi
+            # 2. Se o dispositivo HID Bluetooth sumiu no Linux, sai imediatamente sem esperar 2s
+            if not bt_still_hid:
+                bt = find_bluetooth()
+                if bt is None:
+                    self._lost_bluetooth()
+                    return
+                do_slow = False
+
+        if not do_slow:
+            return
+        self._bt_poll_t = now
+
+        # 3. Atualiza status/bateria Bluetooth via BlueZ / hidapi
         bt = find_bluetooth()
         if bt is None:
             self._lost_bluetooth()
@@ -596,23 +670,70 @@ class Backend:
                 self.battery = cur
                 self._emit("battery", *cur)
 
+    def _check_transport(self) -> bool:
+        """Detecção rápida (local/sysfs) de plug-in USB-C, remoção física ou troca para Bluetooth."""
+        if os.environ.get("RD_DEMO") or self.mouse is None:
+            return False
+        mpath = getattr(self.mouse, "path", None)
+        if isinstance(mpath, str) and mpath.startswith("/dev/hidraw") and not os.path.exists(mpath):
+            raise OSError("Device disconnected")
+
+        new_path, new_pid = find_hidraw()
+        cur_pair = (mpath, getattr(self.mouse, "pid", None))
+        if new_path and cur_pair[0] is not None and (new_path, new_pid) != cur_pair:
+            if new_pid == 0xF55E:
+                switched = self._switch_device(new_path, new_pid)
+                if not switched:
+                    time.sleep(0.25)
+                    switched = self._switch_device(new_path, new_pid)
+                if switched:
+                    try:
+                        self._merge(HEADER_RANGES)
+                    except DeviceError:
+                        pass
+                    return False
+
+        if self.conn_mode == "dongle" and sys.platform.startswith("linux") and has_linux_bluetooth_hidraw():
+            try:
+                is_online = self.mouse.online(timeout=0.25, retries=1)
+            except DeviceError:
+                is_online = False
+            if not is_online:
+                bt = find_bluetooth()
+                if bt is not None:
+                    self._enter_bluetooth(bt, keep_flash=True)
+                    return True
+        return False
+
     def _service(self):
+        if os.environ.get("RD_DEMO"):
+            return
         if self.mouse is None or self.flash is None:
             return
         for bits in self.mouse.poll_notices(0.0):
             self._on_notice(bits)
-        if time.time() - self._last_poll >= POLL_S:
-            self._last_poll = time.time()
+        now = time.time()
+        if now - self._last_transport_poll >= TRANSPORT_POLL_S:
+            self._last_transport_poll = now
+            if self._check_transport():
+                return
+        interval = SLEEP_POLL_S if (self.state == "asleep" or self._sleep_misses > 0) else POLL_S
+        if now - self._last_poll >= interval:
+            self._last_poll = now
             self._poll()
 
-    def _switch_device(self, new_path, new_pid):
+    def _switch_device(self, new_path, new_pid, opened_mouse=None):
         old = self.mouse
-        try:
-            m = Mouse(new_path).open()
+        if opened_mouse is not None:
+            m = opened_mouse
             m.pid = new_pid
-        except (DeviceError, OSError):
-            return False
-        if old:
+        else:
+            try:
+                m = Mouse(new_path).open()
+                m.pid = new_pid
+            except (DeviceError, OSError):
+                return False
+        if old and old is not m:
             try:
                 old.close()
             except OSError:
@@ -633,10 +754,18 @@ class Backend:
             self.cidmid = m.cid_mid()
         except DeviceError:
             pass
+        self.long_range = None
+        if new_pid == 0xF5D5:
+            try:
+                self.long_range = m.long_range()
+            except DeviceError:
+                pass
         try:
             self._read_battery(force_emit=True)
         except DeviceError:
             pass
+        if self.state != "ready":
+            self._set_state("ready", "")
         self._emit("info")
         return True
 
@@ -649,22 +778,12 @@ class Backend:
                 if not switched and new_pid == 0xF55E:
                     time.sleep(0.25)
                     switched = self._switch_device(new_path, new_pid)
-                if switched:
-                    self.long_range = None
-                    if self.pid == 0xF5D5:
-                        try:
-                            self.long_range = self.mouse.long_range()
-                        except DeviceError:
-                            pass
-                    self._emit("info")
         if not self.mouse.online():
             chk_path, chk_pid = find_hidraw()
             if chk_path and chk_pid == 0xF55E and (chk_path, chk_pid) != (
                 getattr(self.mouse, "path", None), getattr(self.mouse, "pid", None)
             ):
                 if self._switch_device(chk_path, chk_pid):
-                    self.long_range = None
-                    self._emit("info")
                     return
             bt = find_bluetooth()
             if bt is not None:

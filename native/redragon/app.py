@@ -646,6 +646,7 @@ class MainWindow(Adw.ApplicationWindow):
                                 tr("notice.bt.body"),
                                 kind="bt",
                                 duration_ms=8000,
+                                hint=tr("notice.bt.hint"),
                             )
                         else:
                             self.notice.show_notice(
@@ -653,6 +654,7 @@ class MainWindow(Adw.ApplicationWindow):
                                 tr("notice.bt_nocache.body"),
                                 kind="bt",
                                 duration_ms=8500,
+                                hint=tr("notice.bt.hint"),
                             )
                 elif prev_state in ("asleep", "bluetooth"):
                     self.notice.dismiss()
@@ -663,8 +665,8 @@ class MainWindow(Adw.ApplicationWindow):
                 self.root_stack.set_visible_child_name("wait")
                 self.wait_ring.set_state(state)
                 self._apply_wait_texts(state, text)
-                if state != "reading":
-                    self.batt.set_unknown("—")
+                self.batt.set_unknown("—")
+                self._sync_ui_mode()
         elif ev == "progress":
             self.wait_ring.set_progress(a[0])
         elif ev == "battery":

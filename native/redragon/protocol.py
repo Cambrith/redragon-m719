@@ -179,6 +179,11 @@ def _find_linux_bluetooth_hidraw():
     return None
 
 
+def has_linux_bluetooth_hidraw() -> bool:
+    """Checagem rápida (apenas sysfs local, sem D-Bus) da presença HID Bluetooth do M719."""
+    return _find_linux_bluetooth_hidraw() is not None
+
+
 def _query_bluez_bt_mouse(match_addr: str = ""):
     """Consulta o BlueZ via D-Bus para confirmar conexão BT e ler bateria BLE (0x180F)."""
     try:

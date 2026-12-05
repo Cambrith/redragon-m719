@@ -46,9 +46,9 @@ STRINGS = {
 
     # ---- Banners & connection states
     "banner.asleep": {
-        "en": "Device is in sleep mode. Move the mouse to resume synchronization.",
-        "pt": "Dispositivo em modo de repouso. Movimente o mouse para retomar a sincronização.",
-        "zh": "设备已进入休眠状态。移动鼠标即可恢复同步。",
+        "en": "Mouse is sleeping or powered off. Move it, press any button, or check the power switch to resume synchronization.",
+        "pt": "Mouse desligado ou em repouso. Movimente-o, clique em qualquer botão ou verifique a chave liga/desliga para retomar a sincronização.",
+        "zh": "鼠标已关闭或处于休眠状态。请移动鼠标、点击任意按键或检查电源开关以恢复同步。",
     },
     "banner.bluetooth": {
         "en": "Bluetooth 5.1 · Firmware cannot write over BT. Edits made here are queued and synced automatically when switching to 2.4 GHz or USB-C.",
@@ -130,14 +130,39 @@ STRINGS = {
         "zh": "在蓝牙模式下准备的所有修改均已成功写入并校验完成。",
     },
     "notice.asleep.title": {
-        "en": "Mouse in sleep mode",
-        "pt": "Mouse em repouso",
-        "zh": "鼠标处于休眠状态",
+        "en": "Mouse sleeping or off",
+        "pt": "Mouse desligado ou em repouso",
+        "zh": "鼠标已关闭或休眠",
     },
     "notice.asleep.body": {
-        "en": "Move the mouse or press any button to resume live synchronization.",
-        "pt": "Movimente o mouse ou clique em qualquer botão para retomar a sincronização.",
-        "zh": "移动鼠标或点击任意按键即可恢复实时同步。",
+        "en": "Move the mouse, press any button, or check the power switch to resume live synchronization.",
+        "pt": "Movimente o mouse, clique em qualquer botão ou verifique a chave liga/desliga para retomar a sincronização.",
+        "zh": "请移动鼠标、点击任意按键或检查底部电源开关以恢复实时同步。",
+    },
+    "notice.bt.hint": {
+        "en": "Tip: click the Bluetooth icon in the top bar anytime to reopen this notice.",
+        "pt": "Dica: clique no ícone de Bluetooth na barra superior para rever este aviso.",
+        "zh": "提示：随时点击顶部栏的蓝牙图标可重新查看此提示。",
+    },
+    "chip.tip.click_details": {
+        "en": "Click to view details",
+        "pt": "Clique para ver detalhes",
+        "zh": "点击查看详情",
+    },
+    "chip.tip.click_queue": {
+        "en": "Click to view or discard queue",
+        "pt": "Clique para ver ou descartar a fila",
+        "zh": "点击查看或丢弃队列",
+    },
+    "chip.tip.click_device": {
+        "en": "Click to view device info",
+        "pt": "Clique para ver informações do dispositivo",
+        "zh": "点击查看设备信息",
+    },
+    "chip.tip.reading": {
+        "en": "Loading configuration…",
+        "pt": "Carregando configurações…",
+        "zh": "正在读取配置…",
     },
     "notice.close": {"en": "Dismiss", "pt": "Fechar", "zh": "关闭"},
     "batt.asleep": {"en": "sleeping", "pt": "em repouso", "zh": "休眠中"},
@@ -183,14 +208,14 @@ STRINGS = {
         "zh": "正在同步鼠标板载内存配置…",
     },
     "wait.waking.title": {
-        "en": "Device in sleep mode",
-        "pt": "Dispositivo em repouso",
-        "zh": "设备处于休眠状态",
+        "en": "Mouse sleeping or powered off",
+        "pt": "Mouse desligado ou em repouso",
+        "zh": "鼠标已关闭或处于休眠状态",
     },
     "wait.waking.sub": {
-        "en": "Move the mouse or press any button to wake it.",
-        "pt": "Movimente o mouse ou pressione qualquer botão para reativá-lo.",
-        "zh": "移动鼠标或点击任意按键即可唤醒。",
+        "en": "The 2.4 GHz receiver is connected, but the mouse isn't responding. Turn it on, move it, or press any button to reconnect.",
+        "pt": "O receptor 2,4 GHz está conectado, mas o mouse não responde. Ligue o mouse, movimente-o ou pressione qualquer botão para reconectar.",
+        "zh": "已检测到 2.4 GHz 接收器，但鼠标未响应。请打开电源开关、移动鼠标或点击任意按键以重新连接。",
     },
     "wait.offline.title": {
         "en": "Device not found",

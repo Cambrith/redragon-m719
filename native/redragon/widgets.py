@@ -159,6 +159,7 @@ levelbar block.empty {{ background: #34343c; }}
 .floating-notice.notice-ok {{ border-color: alpha(#3fd47c, .50); }}
 .floating-notice-title {{ font-weight: 700; font-size: 13px; color: #f4f4f8; }}
 .floating-notice-body {{ font-size: 12px; color: #a8a8b6; }}
+.floating-notice-hint {{ font-size: 11px; color: #78788a; padding-top: 2px; }}
 """
 
 
@@ -1717,6 +1718,7 @@ class FloatingNotice(Gtk.Revealer):
         close_btn.set_valign(Gtk.Align.CENTER)
         close_btn.set_tooltip_text(tr("notice.close"))
         close_btn.connect("clicked", lambda *_: self.dismiss())
+        self.close_btn = close_btn
 
         head.append(self.ico_box)
         head.append(self.title_lbl)
@@ -1728,6 +1730,13 @@ class FloatingNotice(Gtk.Revealer):
         self.body_lbl.set_wrap(True)
         self.body_lbl.set_max_width_chars(42)
         self.card.append(self.body_lbl)
+
+        self.hint_lbl = Gtk.Label(label="", xalign=0)
+        self.hint_lbl.add_css_class("floating-notice-hint")
+        self.hint_lbl.set_wrap(True)
+        self.hint_lbl.set_max_width_chars(44)
+        self.hint_lbl.set_visible(False)
+        self.card.append(self.hint_lbl)
 
         self.act_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self.act_row.set_halign(Gtk.Align.END)
@@ -1783,7 +1792,7 @@ class FloatingNotice(Gtk.Revealer):
         if cb is not None:
             cb()
 
-    def show_notice(self, title, body, kind="bt", duration_ms=6500, action_label=None, on_action=None):
+    def show_notice(self, title, body, kind="bt", duration_ms=6500, action_label=None, on_action=None, hint=None):
         while (c := self.ico_box.get_first_child()) is not None:
             self.ico_box.remove(c)
         if kind == "bt":
@@ -1797,8 +1806,14 @@ class FloatingNotice(Gtk.Revealer):
             self.card.remove_css_class(cls)
         self.card.add_css_class(f"notice-{kind}" if kind in ("bt", "warn", "ok") else "notice-bt")
 
+        self.close_btn.set_tooltip_text(tr("notice.close"))
         self.title_lbl.set_text(title)
         self.body_lbl.set_text(body)
+        if hint:
+            self.hint_lbl.set_text(hint)
+            self.hint_lbl.set_visible(True)
+        else:
+            self.hint_lbl.set_visible(False)
         self._on_action = on_action
         if action_label and on_action is not None:
             self.act_btn.set_label(action_label)
@@ -1881,6 +1896,7 @@ class ConnChip(Gtk.Button):
         self.add_css_class("flat")
         self.add_css_class("conn-chip")
         self.set_valign(Gtk.Align.CENTER)
+        self.set_cursor_from_name("pointer")
         self.set_visible(False)
         self._mode = None
         self._has_staged = False
@@ -1899,23 +1915,26 @@ class ConnChip(Gtk.Button):
         if state == "bluetooth":
             self._mode = "bluetooth"
             if has_staged:
-                tip = f"{tr('set.device.bluetooth_queue')}  ·  {tr('pill.bt_queue')}"
+                tip = f"{tr('set.device.bluetooth_queue')}  ·  {tr('pill.bt_queue')}\n{tr('chip.tip.click_queue')}"
             elif has_flash:
-                tip = tr("set.device.bluetooth_queue")
+                tip = f"{tr('set.device.bluetooth_queue')}\n{tr('chip.tip.click_details')}"
             else:
-                tip = tr("set.device.bluetooth")
+                tip = f"{tr('set.device.bluetooth')}\n{tr('chip.tip.click_details')}"
             self.set_tooltip_text(tip)
             self.set_visible(True)
         elif state == "asleep":
             self._mode = "asleep"
-            self.set_tooltip_text(tr("notice.asleep.title"))
+            self.set_tooltip_text(f"{tr('notice.asleep.title')}\n{tr('chip.tip.click_details')}")
             self.set_visible(True)
-        elif state == "ready" and conn_mode in ("usb", "dongle"):
+        elif state in ("ready", "reading") and conn_mode in ("usb", "dongle"):
             self._mode = conn_mode
-            self.set_tooltip_text(tr("set.device.usb" if conn_mode == "usb" else "set.device.dongle"))
+            base = tr("set.device.usb" if conn_mode == "usb" else "set.device.dongle")
+            sub = tr("chip.tip.reading") if state == "reading" else tr("chip.tip.click_device")
+            self.set_tooltip_text(f"{base}\n{sub}")
             self.set_visible(True)
         else:
             self._mode = None
+            self.set_tooltip_text(None)
             self.set_visible(False)
         self.area.queue_draw()
 
