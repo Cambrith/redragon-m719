@@ -51,9 +51,40 @@ STRINGS = {
         "zh": "设备已进入休眠状态。移动鼠标即可恢复同步。",
     },
     "banner.bluetooth": {
-        "en": "Connected via Bluetooth 5.1 (read-only). Switch to 2.4 GHz or USB-C to edit device settings.",
-        "pt": "Conectado via Bluetooth 5.1 (somente leitura). Alterne para 2,4 GHz ou cabo USB-C para editar as configurações.",
-        "zh": "已通过蓝牙 5.1 连接（仅查看）。请切换至 2.4 GHz 或 USB-C 有线模式以修改配置。",
+        "en": "Bluetooth 5.1 · Firmware cannot write over BT. Edits made here are queued and synced automatically when switching to 2.4 GHz or USB-C.",
+        "pt": "Bluetooth 5.1 · O firmware não grava por Bluetooth. Edições feitas aqui ficam na fila e são gravadas ao mudar para 2,4 GHz ou cabo USB-C.",
+        "zh": "蓝牙 5.1 · 固件不支持通过蓝牙写入。此处的修改将暂存队列，切换至 2.4 GHz 或 USB-C 后自动同步至鼠标。",
+    },
+    "banner.bluetooth_staged": {
+        "en": "Bluetooth 5.1 · Queued changes pending. Switch to 2.4 GHz or connect USB-C to write them to the mouse automatically.",
+        "pt": "Bluetooth 5.1 · Alterações na fila prontas para gravar. Mude para 2,4 GHz ou conecte o cabo USB-C para aplicar automaticamente no mouse.",
+        "zh": "蓝牙 5.1 · 有待同步的修改。请切换至 2.4 GHz 或连接 USB-C 数据线以自动写入鼠标。",
+    },
+    "banner.bluetooth_nocache": {
+        "en": "Connected via Bluetooth 5.1. Connect once via 2.4 GHz or USB-C to load onboard memory and unlock editing.",
+        "pt": "Conectado via Bluetooth 5.1. Conecte uma vez por 2,4 GHz ou cabo USB-C para ler a memória interna e liberar a edição.",
+        "zh": "已通过蓝牙 5.1 连接。请先通过 2.4 GHz 或 USB-C 连接一次以读取板载内存并解锁编辑。",
+    },
+    "banner.bt_discard": {"en": "Discard queue", "pt": "Descartar fila", "zh": "丢弃队列"},
+    "bt.staged.discarded": {
+        "en": "Queued Bluetooth changes discarded.",
+        "pt": "Alterações na fila do Bluetooth descartadas.",
+        "zh": "已丢弃蓝牙待同步队列中的修改。",
+    },
+    "bt.staged.synced": {
+        "en": "Queued Bluetooth changes written to the mouse.",
+        "pt": "Alterações da fila Bluetooth gravadas no mouse com sucesso.",
+        "zh": "蓝牙待同步队列中的修改已成功写入鼠标。",
+    },
+    "bt.staged.sync_failed": {
+        "en": "Failed to write queued Bluetooth changes: {text}",
+        "pt": "Falha ao gravar a fila do Bluetooth: {text}",
+        "zh": "写入蓝牙待同步队列失败：{text}",
+    },
+    "bt.staged.queued": {
+        "en": "Change queued — will sync automatically on 2.4 GHz or USB-C.",
+        "pt": "Alteração na fila — será gravada ao conectar via 2,4 GHz ou cabo USB-C.",
+        "zh": "修改已加入队列 — 切换至 2.4 GHz 或 USB-C 后将自动写入。",
     },
     "batt.asleep": {"en": "sleeping", "pt": "em repouso", "zh": "休眠中"},
     "batt.tooltip": {
@@ -642,15 +673,20 @@ STRINGS = {
         "pt": "Bluetooth 5.1 (somente leitura)",
         "zh": "蓝牙 5.1（仅查看）",
     },
+    "set.device.bluetooth_queue": {
+        "en": "Bluetooth 5.1 (queued sync)",
+        "pt": "Bluetooth 5.1 (edição em fila)",
+        "zh": "蓝牙 5.1（队列同步）",
+    },
     "bt.notice.title": {
         "en": "Connected via Bluetooth 5.1",
         "pt": "Conectado via Bluetooth 5.1",
         "zh": "已通过蓝牙 5.1 连接",
     },
     "bt.notice.body": {
-        "en": "The M719RGB-PRO V2 firmware does not expose onboard configuration memory over Bluetooth. Live battery monitoring remains active in Settings.\n\nFlip the bottom switch to 2.4 GHz or connect the USB-C cable to customize buttons, DPI, macros, and lighting — Invader Control will synchronize automatically.",
-        "pt": "O firmware do M719RGB-PRO V2 não expõe a memória interna de configuração via Bluetooth. O monitoramento de bateria continua ativo em Ajustes.\n\nMude a chave inferior para 2,4 GHz ou conecte o cabo USB-C para personalizar botões, DPI, macros e iluminação — o Invader Control sincronizará automaticamente.",
-        "zh": "M719RGB-PRO V2 固件未通过蓝牙开放板载配置内存的读写权限。您仍可在“设置”中实时查看电量。\n\n将底部开关拨至 2.4 GHz 或连接 USB-C 数据线即可自定义按键、DPI、宏与灯光，应用将自动同步。",
+        "en": "The M719RGB-PRO V2 firmware does not allow reading or writing onboard memory over Bluetooth, and plugging in the USB-C cable automatically switches the mouse out of Bluetooth into wired mode. Live BLE battery monitoring remains active in Settings.\n\nConnect once via 2.4 GHz or USB-C to cache your profile — after that, you can even queue edits here while on Bluetooth and they will write automatically on your next 2.4 GHz or USB-C connection.",
+        "pt": "O firmware do M719RGB-PRO V2 não permite ler nem gravar a memória interna via Bluetooth, e conectar o cabo USB-C desativa automaticamente o Bluetooth no mouse para priorizar o modo com fio. O monitoramento de bateria BLE continua ativo em Ajustes.\n\nConecte o mouse uma vez por 2,4 GHz ou cabo USB-C para carregar o perfil — depois disso, você poderá editar em fila mesmo no Bluetooth, com gravação automática ao alternar para 2,4 GHz ou USB-C.",
+        "zh": "M719RGB-PRO V2 固件不支持通过蓝牙读写板载配置内存；且插入 USB-C 数据线时，鼠标会自动退出蓝牙并切换为有线模式。您仍可在“设置”中实时查看 BLE 电量。\n\n通过 2.4 GHz 或 USB-C 连接一次即可缓存配置文件；此后即使在蓝牙模式下也可以修改配置，下次切换至 2.4 GHz 或 USB-C 时将自动写入鼠标。",
     },
     "bt.notice.open_settings": {
         "en": "View device & battery",

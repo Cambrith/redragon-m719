@@ -365,7 +365,7 @@ class ButtonPage(Page):
             self.f.set_key(idx, fn)
         self.reload()
         self.changed()
-        self.ctx.toast(tr("buttons.reset.toast"))
+        self.ctx.toast(tr("bt.staged.queued" if self.ctx.backend.conn_mode == "bluetooth" else "buttons.reset.toast"))
 
 
 # ============================================================================
@@ -1173,7 +1173,7 @@ class MacroPage(Page):
             self.sel = vis[0] if vis else None
         self._fill_macros()
         self._sync_editor()
-        self.ctx.toast(tr("macro.toast.deleted"))
+        self.ctx.toast(tr("bt.staged.queued" if self.ctx.backend.conn_mode == "bluetooth" else "macro.toast.deleted"))
 
     def _delete_event(self, pos):
         if self.sel is None:
@@ -1283,7 +1283,7 @@ class MacroPage(Page):
         self.ctx.win.pages[0].reload()
         self._fill_macros()
         self._sync_editor()
-        self.ctx.toast(tr("macro.toast.saved"))
+        self.ctx.toast(tr("bt.staged.queued" if self.ctx.backend.conn_mode == "bluetooth" else "macro.toast.saved"))
 
     def _toggle_rec(self):
         if self.sel is None:
@@ -1574,7 +1574,7 @@ class SettingPage(Page):
         conn_keys = {
             "usb": "set.device.usb",
             "dongle": "set.device.dongle",
-            "bluetooth": "set.device.bluetooth",
+            "bluetooth": "set.device.bluetooth_queue" if b.flash is not None else "set.device.bluetooth",
         }
         has_conn = mode in conn_keys
         self.r_conn.set_visible(has_conn)
@@ -1733,6 +1733,6 @@ class SettingPage(Page):
                 self.f.raw[:] = loaded.raw
                 self.ctx.refresh_all()
                 self.changed()
-                self.ctx.toast(tr("set.cfg.import_toast"))
+                self.ctx.toast(tr("bt.staged.queued" if self.ctx.backend.conn_mode == "bluetooth" else "set.cfg.import_toast"))
 
         dlg.choose(self.ctx.win, None, done)

@@ -28,9 +28,9 @@
 - **Live Telemetry & Cross-Platform Integration:**
   - Real-time **battery percentage & voltage (mV)** tracking using a Li-ion discharge curve with smoothing in the header bar and Settings.
   - Live synchronization when physical mouse buttons (DPI+ / DPI−, Wheel + Side forward/back) are pressed.
-  - Automatic hot-switching across **USB-C**, **2.4 GHz**, and **Bluetooth 5.1**: uses cached onboard profile read-only plus live BLE battery telemetry on Bluetooth and syncs immediately when switching back to 2.4 GHz or USB-C.
+  - Automatic hot-switching across **USB-C**, **2.4 GHz**, and **Bluetooth 5.1**: monitors live BLE battery telemetry and allows **queued editing on Bluetooth** (using your cached profile), automatically merging and writing pending edits as soon as the mouse switches to 2.4 GHz or USB-C *(plugging USB-C switches the mouse hardware from Bluetooth into wired mode)*.
   - Silent differential autosave (writes only modified flash ranges and verifies every write).
-  - Automatic factory backup on first connection (`flash-original.bin`), last-synced cache (`last-flash.bin`), plus verified profile Export / Import (`.invader.json` with SHA-256 integrity check and legacy `.bin` support).
+  - Automatic factory backup on first connection (`flash-original.bin`), last-synced cache & Bluetooth edit queue (`last-flash.bin` / `staged-*.bin`), plus verified profile Export / Import (`.invader.json` with SHA-256 integrity check and legacy `.bin` support).
   - **2.4 GHz Long-Range Mode**, button debounce tuning (`0–20 ms`), sleep timeout (`10 s` to `40 min`), native autostart (`XDG autostart` on Linux, `HKCU\...\Run` on Windows, `LaunchAgents` on macOS), and one-click shortcut to your OS/desktop environment's system mouse settings (KDE Plasma, GNOME, XFCE, Cinnamon, MATE, LXQt, COSMIC, Pantheon, Deepin, Windows, macOS).
 - **Full EN, 简体中文 & PT-BR Localization:**
   - Defaults to **English** on first launch and lets you smoothly switch live between **English**, **简体中文**, and **Português (Brasil)** at any time without restarting, losing your active tab, or disconnecting the mouse.
@@ -43,7 +43,7 @@
 | --- | --- | --- | --- |
 | **2.4 GHz Wireless Receiver** | USB `3554:F5D5` | Vendor collection `0xFF02` (Report ID `0x08`) | Full (including Long-Range Mode) |
 | **USB-C Cable (Wired)** | USB `3554:F55E` | Vendor collection `0xFF02` (Report ID `0x08`) | Full (prioritized when connected) |
-| **Bluetooth 5.1 (`BT5.1 Mouse`)** | Bluetooth `25A7:FA67` | BLE Battery Service `0x180F` + HOGP `0x1812` | Auto-detection, live battery telemetry (Linux/BlueZ), read-only cached profile view & automatic hot-switching to/from 2.4 GHz / USB-C *(device firmware does not expose flash writes over BT)* |
+| **Bluetooth 5.1 (`BT5.1 Mouse`)** | Bluetooth `25A7:FA67` | BLE Battery Service `0x180F` + HOGP `0x1812` | Auto-detection, live battery telemetry (Linux/BlueZ), **queued profile editing** & automatic sync when switching back to 2.4 GHz / USB-C *(firmware does not expose flash writes over BT; USB-C overrides BT in hardware)* |
 
 ---
 

@@ -26,6 +26,8 @@ from .protocol import BT_PID, BT_VID, DeviceError, Mouse, VID, find_bluetooth, f
 
 BACKUP_DIR = platform_utils.data_dir()
 LAST_FLASH_FILE = os.path.join(BACKUP_DIR, "last-flash.bin")
+STAGED_BASE_FILE = os.path.join(BACKUP_DIR, "staged-base.bin")
+STAGED_FLASH_FILE = os.path.join(BACKUP_DIR, "staged-flash.bin")
 POLL_S = 4.0      # bateria e presenca ao vivo (evita saturar o receptor 2.4G)
 BT_POLL_S = 2.0   # presença BT, bateria BLE e retorno para 2,4 GHz / USB-C
 SLEEP_MISSES = 3  # falhas consecutivas antes de considerar o mouse dormindo
@@ -141,6 +143,44 @@ def _load_last_flash():
         return None
 
 
+def _save_staged_flash(base_raw: bytes, staged_raw: bytes):
+    try:
+        os.makedirs(BACKUP_DIR, exist_ok=True)
+        for path, data in ((STAGED_BASE_FILE, base_raw), (STAGED_FLASH_FILE, staged_raw)):
+            tmp = f"{path}.tmp"
+            with open(tmp, "wb") as f:
+                f.write(data)
+            os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def _clear_staged_files():
+    for path in (STAGED_BASE_FILE, STAGED_FLASH_FILE):
+        try:
+            if os.path.exists(path):
+                os.remove(path)
+        except OSError:
+            pass
+
+
+def _load_staged_flash():
+    try:
+        with open(STAGED_BASE_FILE, "rb") as f:
+            base_raw = f.read()
+        with open(STAGED_FLASH_FILE, "rb") as f:
+            staged_raw = f.read()
+        if (
+            validate_raw_flash(base_raw)
+            and validate_raw_flash(staged_raw)
+            and base_raw != staged_raw
+        ):
+            return base_raw, staged_raw
+    except OSError:
+        pass
+    return None
+
+
 class Backend:
     def __init__(self, notify):
         self.notify = notify
@@ -148,6 +188,7 @@ class Backend:
         self.flash = None
         self.state = "searching"
         self.conn_mode = None   # None | "usb" | "dongle" | "bluetooth"
+        self.has_staged = False
         self.battery = None
         self._batt_tracker = BatteryTracker()
         self.version = None
@@ -163,6 +204,7 @@ class Backend:
         self._bt_poll_t = 0.0
         self._ignore_until = 0.0
         self._sleep_misses = 0
+        self._fast_reconnect = False
         self.thread = threading.Thread(target=self._run, daemon=True)
 
     # ------------------------------------------------------------------ ciclo
@@ -212,7 +254,11 @@ class Backend:
                     self._connect_demo()
                     continue
                 if not self._connect():
-                    time.sleep(2.0)
+                    delay = 0.35 if self._fast_reconnect else 2.0
+                    self._fast_reconnect = False
+                    time.sleep(delay)
+                else:
+                    self._fast_reconnect = False
                 continue
 
             try:
@@ -248,6 +294,9 @@ class Backend:
 
     def _lost(self, msg):
         GLib.idle_add(self._cancel_save_source)
+        if self.flash is not None and self.flash.dirty():
+            _save_staged_flash(self.flash.original, bytes(self.flash.raw))
+            self.has_staged = True
         try:
             if self.mouse:
                 self.mouse.close()
@@ -263,6 +312,7 @@ class Backend:
         self.long_range = None
         self.battery = None
         self._sleep_misses = 0
+        self._fast_reconnect = True
         self._batt_tracker.reset()
         self._set_state("offline", msg or tr("wait.offline.lost"))
 
@@ -278,6 +328,7 @@ class Backend:
         self.long_range = None
         self.battery = None
         self._sleep_misses = 0
+        self._fast_reconnect = True
         self._batt_tracker.reset()
         self._set_state("searching", tr("wait.searching.sub"))
 
@@ -299,9 +350,21 @@ class Backend:
                 pass
             self.mouse = None
         if keep_flash and self.flash is not None:
-            self.flash.raw[:] = self.flash.original
+            if self.flash.dirty():
+                _save_staged_flash(self.flash.original, bytes(self.flash.raw))
+                self.has_staged = True
+            else:
+                self.has_staged = False
         else:
-            self.flash = _load_last_flash()
+            staged = _load_staged_flash()
+            if staged is not None:
+                f = Flash(staged[1])
+                f.original = bytes(staged[0])
+                self.flash = f
+                self.has_staged = True
+            else:
+                self.flash = _load_last_flash()
+                self.has_staged = False
         self.conn_mode = "bluetooth"
         self.vid = bt_info.vid
         self.pid = bt_info.pid
@@ -317,10 +380,16 @@ class Backend:
             self._emit("battery", *self.battery)
         if self.flash is not None:
             self._emit("loaded")
+        self._emit("staged", self.has_staged)
         self._emit("info")
-        self._emit("dirty", False)
+        self._emit("dirty", self.has_staged)
 
     def _finish_hid_connect(self, m, pid):
+        prev_staged = (
+            (bytes(self.flash.original), bytes(self.flash.raw))
+            if self.has_staged and self.flash is not None and self.flash.dirty()
+            else _load_staged_flash()
+        )
         self.mouse, self.vid, self.pid = m, VID, pid
         self.conn_mode = "usb" if pid == 0xF55E else "dongle"
         self._set_state("reading", tr("wait.reading.sub"))
@@ -336,14 +405,45 @@ class Backend:
             self.cidmid = m.cid_mid()
         except DeviceError:
             self.cidmid = None
-        raw = m.read_all_flash(lambda p: self._emit("progress", p))
+        live_raw = m.read_all_flash(lambda p: self._emit("progress", p))
         os.makedirs(BACKUP_DIR, exist_ok=True)
         first = os.path.join(BACKUP_DIR, "flash-original.bin")
         if not os.path.exists(first):
             with open(first, "wb") as f:
-                f.write(raw)
-        _save_last_flash(raw)
-        self.flash = Flash(raw)
+                f.write(live_raw)
+
+        live_flash = Flash(live_raw)
+        staged_result = None
+        if prev_staged is not None:
+            base_raw, staged_raw = prev_staged
+            diff = Flash(staged_raw)
+            diff.original = bytes(base_raw)
+            for addr, data in diff.changed_ranges():
+                live_flash.raw[addr:addr + len(data)] = data
+            write_ranges = live_flash.changed_ranges()
+            if write_ranges:
+                try:
+                    for addr, data in write_ranges:
+                        m.write_flash(addr, data)
+                    live_flash.mark_saved()
+                    _clear_staged_files()
+                    self.has_staged = False
+                    _save_last_flash(bytes(live_flash.raw))
+                    self._ignore_until = time.time() + 1.5
+                    staged_result = (True, "")
+                except DeviceError as e:
+                    live_flash = Flash(live_raw)
+                    staged_result = (False, str(e))
+            else:
+                _clear_staged_files()
+                self.has_staged = False
+                _save_last_flash(bytes(live_flash.raw))
+        else:
+            _clear_staged_files()
+            self.has_staged = False
+            _save_last_flash(live_raw)
+
+        self.flash = live_flash
         self._batt_tracker.reset()
         self._read_battery(force_emit=True)
         self.long_range = None
@@ -356,8 +456,11 @@ class Backend:
         self._sleep_misses = 0
         self._set_state("ready", "")
         self._emit("loaded")
+        self._emit("staged", self.has_staged)
         self._emit("info")
-        self._emit("dirty", False)
+        self._emit("dirty", self.has_staged)
+        if staged_result is not None:
+            self._emit("staged_synced", *staged_result)
 
     def _connect(self):
         if os.environ.get("RD_DEMO"):
@@ -542,7 +645,11 @@ class Backend:
         cur_pair = (getattr(self.mouse, "path", None), getattr(self.mouse, "pid", None))
         if new_path and cur_pair[0] is not None and (new_path, new_pid) != cur_pair:
             if new_pid == 0xF55E or self.state == "asleep" or not self.mouse.online():
-                if self._switch_device(new_path, new_pid):
+                switched = self._switch_device(new_path, new_pid)
+                if not switched and new_pid == 0xF55E:
+                    time.sleep(0.25)
+                    switched = self._switch_device(new_path, new_pid)
+                if switched:
                     self.long_range = None
                     if self.pid == 0xF5D5:
                         try:
@@ -551,6 +658,14 @@ class Backend:
                             pass
                     self._emit("info")
         if not self.mouse.online():
+            chk_path, chk_pid = find_hidraw()
+            if chk_path and chk_pid == 0xF55E and (chk_path, chk_pid) != (
+                getattr(self.mouse, "path", None), getattr(self.mouse, "pid", None)
+            ):
+                if self._switch_device(chk_path, chk_pid):
+                    self.long_range = None
+                    self._emit("info")
+                    return
             bt = find_bluetooth()
             if bt is not None:
                 self._enter_bluetooth(bt, keep_flash=True)
@@ -614,7 +729,17 @@ class Backend:
     # ------------------------------------------------------------- gravacao
     def request_save(self, delay_ms=600):
         """Chamado quando o usuario edita algo (thread da interface)."""
-        if self.flash is None or self.conn_mode == "bluetooth" or self.state == "bluetooth":
+        if self.flash is None:
+            return
+        if self.conn_mode == "bluetooth" or self.state == "bluetooth":
+            dirty = self.flash.dirty()
+            if dirty:
+                _save_staged_flash(self.flash.original, bytes(self.flash.raw))
+            else:
+                _clear_staged_files()
+            self.has_staged = dirty
+            self.notify("staged", dirty)
+            self.notify("dirty", dirty)
             return
         if self.mouse is None and not os.environ.get("RD_DEMO"):
             return
@@ -624,6 +749,16 @@ class Backend:
         if self._save_src:
             GLib.source_remove(self._save_src)
         self._save_src = GLib.timeout_add(delay_ms, self.save_now)
+
+    def discard_staged(self):
+        """Descarta alterações enfileiradas durante o modo Bluetooth."""
+        _clear_staged_files()
+        self.has_staged = False
+        if self.flash is not None:
+            self.flash.raw[:] = self.flash.original
+        self.notify("staged", False)
+        self.notify("dirty", False)
+        self.notify("synced")
 
     def save_now(self):
         self._save_src = None

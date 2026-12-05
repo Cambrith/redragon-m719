@@ -127,6 +127,8 @@ class Ctx:
                 self.backend.flash.raw[:] = open(path, "rb").read()
                 self.win.refresh_pages(full=True)
                 self.backend.request_save(100)
+                if self.backend.conn_mode == "bluetooth":
+                    self.toast(tr("bt.staged.queued"))
         dlg.choose(self.win, None, done)
 
     def record_combo(self, callback):
@@ -279,6 +281,7 @@ class MainWindow(Adw.ApplicationWindow):
         view.add_top_bar(hb)
 
         self.banner = Adw.Banner.new(tr("banner.asleep"))
+        self.banner.connect("button-clicked", self._on_banner_action)
         view.add_top_bar(self.banner)
 
         # ---- paginas
@@ -498,17 +501,32 @@ class MainWindow(Adw.ApplicationWindow):
         self.backend.stop()
         return False
 
+    def _on_banner_action(self, *_):
+        if self._last_state[0] == "bluetooth" and self.backend.has_staged:
+            self.backend.discard_staged()
+            self.ctx.toast(tr("bt.staged.discarded"))
+
     def _sync_ui_mode(self):
         state = self._last_state[0]
         has_flash = self.backend.flash is not None
-        editable = state in ("ready", "asleep") and has_flash
+        editable = state in ("ready", "asleep", "bluetooth") and has_flash
         if state == "bluetooth":
-            self.banner.set_title(tr("banner.bluetooth"))
+            if not has_flash:
+                self.banner.set_title(tr("banner.bluetooth_nocache"))
+                self.banner.set_button_label("")
+            elif self.backend.has_staged:
+                self.banner.set_title(tr("banner.bluetooth_staged"))
+                self.banner.set_button_label(tr("banner.bt_discard"))
+            else:
+                self.banner.set_title(tr("banner.bluetooth"))
+                self.banner.set_button_label("")
             self.banner.set_revealed(True)
         elif state == "asleep":
             self.banner.set_title(tr("banner.asleep"))
+            self.banner.set_button_label("")
             self.banner.set_revealed(True)
         else:
+            self.banner.set_button_label("")
             self.banner.set_revealed(False)
         for p in self.pages:
             p.set_hardware_editable(editable, has_flash)
@@ -551,6 +569,11 @@ class MainWindow(Adw.ApplicationWindow):
             self._sync_ui_mode()
         elif ev == "synced":
             self.refresh_pages()
+        elif ev == "staged":
+            self._sync_ui_mode()
+        elif ev == "staged_synced":
+            ok, text = a
+            self.ctx.toast(tr("bt.staged.synced") if ok else tr("bt.staged.sync_failed", text=text))
         elif ev == "info":
             self.pages[4].refresh_info()
             self._sync_ui_mode()
