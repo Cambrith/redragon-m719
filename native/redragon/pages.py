@@ -188,6 +188,8 @@ def two_columns(spacing=24, homogeneous=True):
     right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=20)
     left.set_hexpand(True)
     right.set_hexpand(True)
+    left.set_valign(Gtk.Align.START)
+    right.set_valign(Gtk.Align.START)
     row.append(left)
     row.append(right)
     return row, left, right
@@ -1478,13 +1480,16 @@ class LightPage(Page):
 
 # ============================================================================
 class SettingPage(Page):
-    max_width = 1160
+    max_width = 1200
     hardware_only = False
 
     def __init__(self, ctx):
         super().__init__(ctx)
         self._sleep_vals = list(POWER_TIMES)
         self._cols, left, right = two_columns()
+        self._col_left, self._col_right = left, right
+        left.set_spacing(18)
+        right.set_spacing(18)
         self.box.append(self._cols)
 
         # ---- coluna esquerda: comportamento do hardware
@@ -1624,11 +1629,17 @@ class SettingPage(Page):
         self.g_cfg.add(self.r_export)
         self.g_cfg.add(self.r_import)
         self.g_cfg.add(self.r_reset)
-        right.append(self.g_cfg)
+        left.append(self.g_cfg)
         self.sw_auto_state()
 
     def _on_layout_mode(self, mode):
         self._apply_two_col(self._cols, mode)
+        if mode == "wide":
+            self._cols.set_spacing(28)
+        grp_sp = 16 if mode == "compact" else 18
+        self._col_left.set_spacing(grp_sp)
+        self._col_right.set_spacing(grp_sp)
+        self.bar.set_size_request(110 if mode == "compact" else 140, 8)
 
     def set_hardware_editable(self, editable: bool, has_flash: bool):
         b = self.ctx.backend
