@@ -9,6 +9,7 @@ Transporte multiplataforma:
   - Linux: /dev/hidraw* nativo (zero dependências extras)
   - Windows / macOS: hidapi (`pip install hidapi`)
 """
+from dataclasses import dataclass
 import glob
 import os
 import select
@@ -20,6 +21,8 @@ from .i18n import tr
 
 VID = 0x3554
 PIDS = (0xF5D5, 0xF55E)  # receptor sem fio, mouse por cabo USB-C
+BT_VID = 0x25A7
+BT_PID = 0xFA67          # BT5.1 Mouse (BLE HID / HOGP)
 VENDOR_USAGE_PAGE = 0xFF02
 REPORT_ID = 0x08
 FLASH_SIZE = 0x1B00
@@ -141,6 +144,110 @@ def find_hidraw(platform_override=None, hid_mod=None):
 
 
 find_device = find_hidraw
+
+
+@dataclass
+class BluetoothInfo:
+    vid: int
+    pid: int
+    name: str
+    address: str
+    battery_pct: int | None = None
+
+
+def _find_linux_bluetooth_hidraw():
+    """Procura /dev/hidraw* de Bluetooth (bus 0x0005) do M719 (25A7:FA67)."""
+    for sysdir in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
+        try:
+            with open(os.path.join(sysdir, "device/uevent"), encoding="utf-8", errors="ignore") as fh:
+                uevent = fh.read()
+            kv = dict(l.split("=", 1) for l in uevent.splitlines() if "=" in l)
+            parts = kv.get("HID_ID", "").upper().split(":")
+            if len(parts) != 3:
+                continue
+            bus, vid_s, pid_s = parts
+            if int(bus, 16) != 5:
+                continue
+            vid_i, pid_i = int(vid_s, 16), int(pid_s, 16)
+            if (vid_i, pid_i) == (BT_VID, BT_PID):
+                name = kv.get("HID_NAME", "").strip() or "BT5.1 Mouse"
+                addr = kv.get("HID_UNIQ", "").strip().upper()
+                return (vid_i, pid_i, name, addr)
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def _query_bluez_bt_mouse(match_addr: str = ""):
+    """Consulta o BlueZ via D-Bus para confirmar conexão BT e ler bateria BLE (0x180F)."""
+    try:
+        from gi.repository import Gio
+        bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        res = bus.call_sync(
+            "org.bluez",
+            "/",
+            "org.freedesktop.DBus.ObjectManager",
+            "GetManagedObjects",
+            None,
+            None,
+            Gio.DBusCallFlags.NONE,
+            1000,
+            None,
+        )
+        objs = res.unpack()[0]
+    except Exception:
+        return None
+
+    target_mod = f"V{BT_VID:04X}P{BT_PID:04X}"
+    match_addr = (match_addr or "").strip().upper()
+    for ifaces in objs.values():
+        dev = ifaces.get("org.bluez.Device1")
+        if not dev or not dev.get("Connected"):
+            continue
+        mod = str(dev.get("Modalias", "")).upper()
+        addr = str(dev.get("Address", "")).upper()
+        if target_mod in mod or (match_addr and addr == match_addr):
+            name = str(dev.get("Name") or dev.get("Alias") or "BT5.1 Mouse")
+            batt = ifaces.get("org.bluez.Battery1")
+            pct = None
+            if batt and "Percentage" in batt:
+                try:
+                    pct = max(0, min(100, int(batt["Percentage"])))
+                except (TypeError, ValueError):
+                    pct = None
+            return BluetoothInfo(BT_VID, BT_PID, name, addr, pct)
+    return None
+
+
+def _find_hidapi_bluetooth(hid_mod=None):
+    """Detecta o mouse em modo Bluetooth via hidapi no Windows / macOS."""
+    if hid_mod is None:
+        hid_mod = _import_hidapi()
+    if hid_mod is None:
+        return None
+    try:
+        entries = list(hid_mod.enumerate(BT_VID, BT_PID))
+    except Exception:
+        return None
+    for e in entries:
+        if e.get("vendor_id") == BT_VID and e.get("product_id") == BT_PID:
+            name = (e.get("product_string") or "").strip() or "BT5.1 Mouse"
+            return BluetoothInfo(BT_VID, BT_PID, name, "", None)
+    return None
+
+
+def find_bluetooth(platform_override=None, hid_mod=None):
+    """Detecta se o M719 está conectado em modo Bluetooth 5.1 (somente leitura)."""
+    plat = platform_override if platform_override is not None else sys.platform
+    if plat.startswith("linux"):
+        hr = _find_linux_bluetooth_hidraw()
+        bz = _query_bluez_bt_mouse(hr[3] if hr else "")
+        if bz is not None:
+            return bz
+        if hr is not None:
+            return BluetoothInfo(hr[0], hr[1], hr[2], hr[3], None)
+        return None
+    return _find_hidapi_bluetooth(hid_mod=hid_mod)
 
 
 class _HidrawTransport:

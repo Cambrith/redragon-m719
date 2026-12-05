@@ -50,6 +50,11 @@ STRINGS = {
         "pt": "Dispositivo em modo de repouso. Movimente o mouse para retomar a sincronização.",
         "zh": "设备已进入休眠状态。移动鼠标即可恢复同步。",
     },
+    "banner.bluetooth": {
+        "en": "Connected via Bluetooth 5.1 (read-only). Switch to 2.4 GHz or USB-C to edit device settings.",
+        "pt": "Conectado via Bluetooth 5.1 (somente leitura). Alterne para 2,4 GHz ou cabo USB-C para editar as configurações.",
+        "zh": "已通过蓝牙 5.1 连接（仅查看）。请切换至 2.4 GHz 或 USB-C 有线模式以修改配置。",
+    },
     "batt.asleep": {"en": "sleeping", "pt": "em repouso", "zh": "休眠中"},
     "batt.tooltip": {
         "en": "Battery {pct}%  ·  {v}",
@@ -78,9 +83,9 @@ STRINGS = {
         "zh": "正在搜索设备…",
     },
     "wait.searching.sub": {
-        "en": "Checking for the 2.4 GHz wireless receiver and USB-C connection.",
-        "pt": "Verificando o receptor sem fio 2,4 GHz e a conexão USB-C.",
-        "zh": "正在检测 2.4 GHz 无线接收器与 USB-C 有线连接。",
+        "en": "Checking for the 2.4 GHz wireless receiver, USB-C cable, or Bluetooth 5.1.",
+        "pt": "Verificando receptor sem fio 2,4 GHz, cabo USB-C ou Bluetooth 5.1.",
+        "zh": "正在检测 2.4 GHz 无线接收器、USB-C 有线或蓝牙 5.1 连接。",
     },
     "wait.reading.title": {
         "en": "Loading configuration",
@@ -631,6 +636,26 @@ STRINGS = {
         "en": "2.4 GHz wireless receiver",
         "pt": "Receptor sem fio 2,4 GHz",
         "zh": "2.4 GHz 无线接收器",
+    },
+    "set.device.bluetooth": {
+        "en": "Bluetooth 5.1 (read-only)",
+        "pt": "Bluetooth 5.1 (somente leitura)",
+        "zh": "蓝牙 5.1（仅查看）",
+    },
+    "bt.notice.title": {
+        "en": "Connected via Bluetooth 5.1",
+        "pt": "Conectado via Bluetooth 5.1",
+        "zh": "已通过蓝牙 5.1 连接",
+    },
+    "bt.notice.body": {
+        "en": "The M719RGB-PRO V2 firmware does not expose onboard configuration memory over Bluetooth. Live battery monitoring remains active in Settings.\n\nFlip the bottom switch to 2.4 GHz or connect the USB-C cable to customize buttons, DPI, macros, and lighting — Invader Control will synchronize automatically.",
+        "pt": "O firmware do M719RGB-PRO V2 não expõe a memória interna de configuração via Bluetooth. O monitoramento de bateria continua ativo em Ajustes.\n\nMude a chave inferior para 2,4 GHz ou conecte o cabo USB-C para personalizar botões, DPI, macros e iluminação — o Invader Control sincronizará automaticamente.",
+        "zh": "M719RGB-PRO V2 固件未通过蓝牙开放板载配置内存的读写权限。您仍可在“设置”中实时查看电量。\n\n将底部开关拨至 2.4 GHz 或连接 USB-C 数据线即可自定义按键、DPI、宏与灯光，应用将自动同步。",
+    },
+    "bt.notice.open_settings": {
+        "en": "View device & battery",
+        "pt": "Ver dispositivo e bateria",
+        "zh": "查看设备与电量",
     },
     "set.device.fw": {"en": "Firmware", "pt": "Firmware", "zh": "固件版本"},
     "set.device.id": {"en": "Identifier", "pt": "Identificação", "zh": "设备标识"},

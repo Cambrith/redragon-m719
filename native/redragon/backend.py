@@ -21,10 +21,13 @@ from gi.repository import GLib
 from . import platform_utils
 from .flash import Flash
 from .i18n import tr
-from .protocol import DeviceError, Mouse, VID, find_hidraw
+from .profile import validate_raw_flash
+from .protocol import BT_PID, BT_VID, DeviceError, Mouse, VID, find_bluetooth, find_hidraw
 
 BACKUP_DIR = platform_utils.data_dir()
+LAST_FLASH_FILE = os.path.join(BACKUP_DIR, "last-flash.bin")
 POLL_S = 4.0      # bateria e presenca ao vivo (evita saturar o receptor 2.4G)
+BT_POLL_S = 2.0   # presença BT, bateria BLE e retorno para 2,4 GHz / USB-C
 SLEEP_MISSES = 3  # falhas consecutivas antes de considerar o mouse dormindo
 
 # Curva de descarga Li-ion 3.7V (milivolts -> porcentagem real)
@@ -118,12 +121,33 @@ NOTICE_RANGES = {
 HEADER_RANGES = [(0x00, 0x0C), (0x4C, 0x54), (0xA0, 0xA8)]
 
 
+def _save_last_flash(raw: bytes):
+    try:
+        os.makedirs(BACKUP_DIR, exist_ok=True)
+        tmp = f"{LAST_FLASH_FILE}.tmp"
+        with open(tmp, "wb") as f:
+            f.write(raw)
+        os.replace(tmp, LAST_FLASH_FILE)
+    except OSError:
+        pass
+
+
+def _load_last_flash():
+    try:
+        with open(LAST_FLASH_FILE, "rb") as f:
+            raw = f.read()
+        return Flash(raw) if validate_raw_flash(raw) else None
+    except (OSError, ValueError):
+        return None
+
+
 class Backend:
     def __init__(self, notify):
         self.notify = notify
         self.mouse = None
         self.flash = None
         self.state = "searching"
+        self.conn_mode = None   # None | "usb" | "dongle" | "bluetooth"
         self.battery = None
         self._batt_tracker = BatteryTracker()
         self.version = None
@@ -136,6 +160,7 @@ class Backend:
         self._stop = False
         self._save_src = None
         self._last_poll = 0.0
+        self._bt_poll_t = 0.0
         self._ignore_until = 0.0
         self._sleep_misses = 0
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -143,6 +168,12 @@ class Backend:
     # ------------------------------------------------------------------ ciclo
     def start(self):
         self.thread.start()
+
+    def _cancel_save_source(self):
+        if self._save_src is not None:
+            GLib.source_remove(self._save_src)
+            self._save_src = None
+        return False
 
     def stop(self):
         self._stop = True
@@ -166,10 +197,24 @@ class Backend:
 
     def _run(self):
         while not self._stop:
-            if self.flash is None:
+            if self.state == "bluetooth":
+                try:
+                    job = self.q.get(timeout=0.15)
+                except queue.Empty:
+                    job = None
+                if self._stop:
+                    break
+                self._service_bluetooth()
+                continue
+
+            if self.flash is None or (self.mouse is None and not os.environ.get("RD_DEMO")):
+                if os.environ.get("RD_DEMO"):
+                    self._connect_demo()
+                    continue
                 if not self._connect():
                     time.sleep(2.0)
-                    continue
+                continue
+
             try:
                 job = self.q.get(timeout=0.05)
             except queue.Empty:
@@ -179,7 +224,8 @@ class Backend:
             try:
                 if job:
                     job()
-                self._service()
+                if self.state != "bluetooth":
+                    self._service()
             except OSError as e:
                 self._lost(str(e))
             except DeviceError:
@@ -187,7 +233,11 @@ class Backend:
                 # só conta como repouso se online() realmente retornar False.
                 try:
                     if self.mouse is not None and not self.mouse.online():
-                        self._register_miss()
+                        bt = find_bluetooth()
+                        if bt is not None:
+                            self._enter_bluetooth(bt, keep_flash=True)
+                        else:
+                            self._register_miss()
                 except (DeviceError, OSError):
                     self._register_miss()
 
@@ -197,6 +247,7 @@ class Backend:
             self._set_state("asleep", tr("banner.asleep"))
 
     def _lost(self, msg):
+        GLib.idle_add(self._cancel_save_source)
         try:
             if self.mouse:
                 self.mouse.close()
@@ -204,14 +255,31 @@ class Backend:
             pass
         self.mouse = None
         self.flash = None
+        self.conn_mode = None
         self.vid = None
         self.pid = None
         self.version = None
         self.cidmid = None
+        self.long_range = None
         self.battery = None
         self._sleep_misses = 0
         self._batt_tracker.reset()
         self._set_state("offline", msg or tr("wait.offline.lost"))
+
+    def _lost_bluetooth(self):
+        GLib.idle_add(self._cancel_save_source)
+        self.mouse = None
+        self.flash = None
+        self.conn_mode = None
+        self.vid = None
+        self.pid = None
+        self.version = None
+        self.cidmid = None
+        self.long_range = None
+        self.battery = None
+        self._sleep_misses = 0
+        self._batt_tracker.reset()
+        self._set_state("searching", tr("wait.searching.sub"))
 
     def _read_battery(self, force_emit=False, timeout=0.5, retries=2):
         raw = self.mouse.battery(timeout=timeout, retries=retries)
@@ -222,6 +290,75 @@ class Backend:
             self._emit("battery", *cur)
 
     # --------------------------------------------------------------- conexao
+    def _enter_bluetooth(self, bt_info, keep_flash=False):
+        GLib.idle_add(self._cancel_save_source)
+        if self.mouse:
+            try:
+                self.mouse.close()
+            except OSError:
+                pass
+            self.mouse = None
+        if keep_flash and self.flash is not None:
+            self.flash.raw[:] = self.flash.original
+        else:
+            self.flash = _load_last_flash()
+        self.conn_mode = "bluetooth"
+        self.vid = bt_info.vid
+        self.pid = bt_info.pid
+        self.version = None
+        self.cidmid = None
+        self.long_range = None
+        self._sleep_misses = 0
+        self._batt_tracker.reset()
+        self.battery = (bt_info.battery_pct, False, 0) if bt_info.battery_pct is not None else None
+        self._bt_poll_t = time.time()
+        self._set_state("bluetooth", "")
+        if self.battery is not None:
+            self._emit("battery", *self.battery)
+        if self.flash is not None:
+            self._emit("loaded")
+        self._emit("info")
+        self._emit("dirty", False)
+
+    def _finish_hid_connect(self, m, pid):
+        self.mouse, self.vid, self.pid = m, VID, pid
+        self.conn_mode = "usb" if pid == 0xF55E else "dongle"
+        self._set_state("reading", tr("wait.reading.sub"))
+        try:
+            m.set_pc_driver_status(True)
+        except DeviceError:
+            pass
+        try:
+            self.version = m.version()
+        except DeviceError:
+            self.version = None
+        try:
+            self.cidmid = m.cid_mid()
+        except DeviceError:
+            self.cidmid = None
+        raw = m.read_all_flash(lambda p: self._emit("progress", p))
+        os.makedirs(BACKUP_DIR, exist_ok=True)
+        first = os.path.join(BACKUP_DIR, "flash-original.bin")
+        if not os.path.exists(first):
+            with open(first, "wb") as f:
+                f.write(raw)
+        _save_last_flash(raw)
+        self.flash = Flash(raw)
+        self._batt_tracker.reset()
+        self._read_battery(force_emit=True)
+        self.long_range = None
+        if self.pid == 0xF5D5:   # longo alcance so existe no receptor
+            try:
+                self.long_range = m.long_range()
+            except DeviceError:
+                pass
+        self._last_poll = time.time()
+        self._sleep_misses = 0
+        self._set_state("ready", "")
+        self._emit("loaded")
+        self._emit("info")
+        self._emit("dirty", False)
+
     def _connect(self):
         if os.environ.get("RD_DEMO"):
             return self._connect_demo()
@@ -230,13 +367,27 @@ class Backend:
                 self.mouse.close()
                 self.mouse = None
             self._set_state("searching", tr("wait.searching.sub"))
-            m = Mouse().open()
-            self.mouse, self.vid, self.pid = m, VID, m.pid
-            # Confere duas vezes rapidamente antes de exibir a tela de repouso
+            path, pid = find_hidraw()
+            if not path:
+                bt = find_bluetooth()
+                if bt is not None:
+                    self._enter_bluetooth(bt, keep_flash=False)
+                    return True
+                raise DeviceError(tr("err.not_found"))
+
+            m = Mouse(path).open()
+            m.pid = pid
+            self.mouse, self.vid, self.pid = m, VID, pid
+            # Confere duas vezes rapidamente antes de checar BT ou tela de repouso
             online = m.online()
             if not online and not self._stop:
                 time.sleep(0.25)
                 online = m.online()
+            if not online:
+                bt = find_bluetooth()
+                if bt is not None:
+                    self._enter_bluetooth(bt, keep_flash=False)
+                    return True
             while not online:     # mouse sem fio dorme: so o receptor responde
                 if self._stop:
                     return False
@@ -247,42 +398,14 @@ class Backend:
                     m.close()
                     m = Mouse(new_path).open()
                     m.pid = new_pid
-                    self.mouse, self.vid, self.pid = m, VID, m.pid
+                    self.mouse, self.vid, self.pid = m, VID, new_pid
                 online = m.online()
-            self._set_state("reading", tr("wait.reading.sub"))
-            try:
-                m.set_pc_driver_status(True)
-            except DeviceError:
-                pass
-            try:
-                self.version = m.version()
-            except DeviceError:
-                self.version = None
-            try:
-                self.cidmid = m.cid_mid()
-            except DeviceError:
-                self.cidmid = None
-            raw = m.read_all_flash(lambda p: self._emit("progress", p))
-            os.makedirs(BACKUP_DIR, exist_ok=True)
-            first = os.path.join(BACKUP_DIR, "flash-original.bin")
-            if not os.path.exists(first):
-                with open(first, "wb") as f:
-                    f.write(raw)
-            self.flash = Flash(raw)
-            self._batt_tracker.reset()
-            self._read_battery(force_emit=True)
-            self.long_range = None
-            if self.pid == 0xF5D5:   # longo alcance so existe no receptor
-                try:
-                    self.long_range = m.long_range()
-                except DeviceError:
-                    pass
-            self._last_poll = time.time()
-            self._sleep_misses = 0
-            self._set_state("ready", "")
-            self._emit("loaded")
-            self._emit("info")
-            self._emit("dirty", False)
+                if not online:
+                    bt = find_bluetooth()
+                    if bt is not None:
+                        self._enter_bluetooth(bt, keep_flash=False)
+                        return True
+            self._finish_hid_connect(m, m.pid)
             return True
         except DeviceError as e:
             if self.mouse:
@@ -301,8 +424,18 @@ class Backend:
             return False
 
     def _connect_demo(self):
+        demo_mode = os.environ.get("RD_DEMO", "1").strip().lower()
         demo = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "res", "demo-flash.bin")
+        if demo_mode in ("bt", "bluetooth", "bt_empty"):
+            from .protocol import BluetoothInfo
+            self.flash = None if demo_mode == "bt_empty" else Flash(open(demo, "rb").read())
+            self._enter_bluetooth(
+                BluetoothInfo(BT_VID, BT_PID, "BT5.1 Mouse", "00:00:00:00:00:00", 25),
+                keep_flash=(self.flash is not None),
+            )
+            return True
         self.flash = Flash(open(demo, "rb").read())
+        self.conn_mode = "dongle"
         self.vid = VID
         self.version, self.pid, self.battery, self.cidmid = (4, 1), 0xF5D5, (82, False, 4000), (23, 41, 21)
         self.long_range = False
@@ -321,6 +454,45 @@ class Backend:
         return True
 
     # ------------------------------------------------------ vigia e sincronia
+    def _service_bluetooth(self):
+        if os.environ.get("RD_DEMO"):
+            return
+        if time.time() - self._bt_poll_t < BT_POLL_S:
+            return
+        self._bt_poll_t = time.time()
+
+        # 1. Verifica se USB-C foi conectado ou se o mouse voltou para o receptor 2,4 GHz
+        new_path, new_pid = find_hidraw()
+        if new_path:
+            m = None
+            handed_off = False
+            try:
+                m = Mouse(new_path).open()
+                m.pid = new_pid
+                if m.online(timeout=0.35, retries=1):
+                    handed_off = True
+                    self._finish_hid_connect(m, new_pid)
+                    return
+            except (DeviceError, OSError):
+                pass
+            finally:
+                if m is not None and not handed_off:
+                    try:
+                        m.close()
+                    except OSError:
+                        pass
+
+        # 2. Atualiza status/bateria Bluetooth via BlueZ / hidapi
+        bt = find_bluetooth()
+        if bt is None:
+            self._lost_bluetooth()
+            return
+        if bt.battery_pct is not None:
+            cur = (bt.battery_pct, False, 0)
+            if self.battery != cur:
+                self.battery = cur
+                self._emit("battery", *cur)
+
     def _service(self):
         if self.mouse is None or self.flash is None:
             return
@@ -343,9 +515,23 @@ class Backend:
             except OSError:
                 pass
         self.mouse, self.vid, self.pid = m, VID, new_pid
+        self.conn_mode = "usb" if new_pid == 0xF55E else "dongle"
         self._sleep_misses = 0
+        self._batt_tracker.reset()
         try:
             m.set_pc_driver_status(True)
+        except DeviceError:
+            pass
+        try:
+            self.version = m.version()
+        except DeviceError:
+            pass
+        try:
+            self.cidmid = m.cid_mid()
+        except DeviceError:
+            pass
+        try:
+            self._read_battery(force_emit=True)
         except DeviceError:
             pass
         self._emit("info")
@@ -365,6 +551,10 @@ class Backend:
                             pass
                     self._emit("info")
         if not self.mouse.online():
+            bt = find_bluetooth()
+            if bt is not None:
+                self._enter_bluetooth(bt, keep_flash=True)
+                return
             self._register_miss()
             return
         self._sleep_misses = 0
@@ -424,7 +614,9 @@ class Backend:
     # ------------------------------------------------------------- gravacao
     def request_save(self, delay_ms=600):
         """Chamado quando o usuario edita algo (thread da interface)."""
-        if self.flash is None:
+        if self.flash is None or self.conn_mode == "bluetooth" or self.state == "bluetooth":
+            return
+        if self.mouse is None and not os.environ.get("RD_DEMO"):
             return
         self.notify("dirty", self.flash.dirty())
         if not self.autosave:
@@ -435,7 +627,9 @@ class Backend:
 
     def save_now(self):
         self._save_src = None
-        if self.flash is None:
+        if self.flash is None or self.conn_mode == "bluetooth" or self.state == "bluetooth":
+            return False
+        if self.mouse is None and not os.environ.get("RD_DEMO"):
             return False
         ranges = self.flash.changed_ranges()
         if not ranges:
@@ -450,6 +644,7 @@ class Backend:
                     if self.mouse is not None:
                         self.mouse.write_flash(addr, data)
                     GLib.idle_add(lambda a=addr, d=data: (flash.mark_range_saved(a, d), False)[1])
+                _save_last_flash(bytes(flash.raw))
                 self._ignore_until = time.time() + 1.5
                 self._sleep_misses = 0
                 self._emit("saved", True, tr("status.saved"))
@@ -473,6 +668,8 @@ class Backend:
 
     # ------------------------------------------------------ longo alcance
     def set_long_range(self, on):
+        if self.conn_mode == "bluetooth" or self.state == "bluetooth" or self.mouse is None:
+            return
         def job():
             if self.mouse is not None:
                 self.mouse.set_long_range(on)

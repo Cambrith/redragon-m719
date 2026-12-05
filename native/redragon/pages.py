@@ -10,6 +10,7 @@ from gi.repository import Adw, GLib, Gtk  # noqa: E402
 from . import i18n, keys, platform_utils, profile, widgets as W
 from .flash import DPIStage, KeyFn, Macro, MacroEvent, N_MACROS, Shortcut
 from .i18n import tr
+from .protocol import BT_PID
 from .widgets import (action_button, combo_row, group, scale_row, set_combo, set_scale, set_spin,
                       set_switch, spin_row, switch_row)
 
@@ -78,6 +79,7 @@ PALETTE = _palette()
 
 class Page(Gtk.ScrolledWindow):
     max_width = 900
+    hardware_only = True
 
     def __init__(self, ctx):
         super().__init__()
@@ -91,7 +93,19 @@ class Page(Gtk.ScrolledWindow):
         for side in ("top", "bottom", "start", "end"):
             getattr(self.box, f"set_margin_{side}")(24)
         self.clamp.set_child(self.box)
-        self.set_child(self.clamp)
+        if self.hardware_only:
+            self._view_stack = Gtk.Stack()
+            self._view_stack.set_vexpand(True)
+            self._view_stack.add_named(self.clamp, "content")
+            self._view_stack.add_named(
+                W.make_bluetooth_notice(on_open_settings=lambda: self.ctx.select_tab(4)),
+                "bt_notice",
+            )
+            self._view_stack.set_visible_child_name("content")
+            self.set_child(self._view_stack)
+        else:
+            self._view_stack = None
+            self.set_child(self.clamp)
 
     @property
     def f(self):
@@ -122,11 +136,18 @@ class Page(Gtk.ScrolledWindow):
             self.ctx.backend.request_save()
 
     def reload(self):
+        if self.hardware_only and self.f is None:
+            return
         self.loading = True
         try:
             self.refresh()
         finally:
             self.loading = False
+
+    def set_hardware_editable(self, editable: bool, has_flash: bool):
+        if self._view_stack is not None:
+            self._view_stack.set_visible_child_name("content" if has_flash else "bt_notice")
+        self.box.set_sensitive(editable)
 
     def refresh(self):
         pass
@@ -1434,6 +1455,7 @@ class LightPage(Page):
 # ============================================================================
 class SettingPage(Page):
     max_width = 1160
+    hardware_only = False
 
     def __init__(self, ctx):
         super().__init__(ctx)
@@ -1442,27 +1464,27 @@ class SettingPage(Page):
         self.box.append(self._cols)
 
         # ---- coluna esquerda: comportamento do hardware
-        g = group(tr("set.buttons.title"))
+        self.g_buttons = group(tr("set.buttons.title"))
         self.dd_deb = combo_row(tr("set.debounce"), [f"{v} ms" for v in range(21)], self._deb,
                                 tr("set.debounce_sub"))
-        g.add(self.dd_deb)
-        left.append(g)
+        self.g_buttons.add(self.dd_deb)
+        left.append(self.g_buttons)
 
-        ge = group(tr("set.power.title"), tr("set.power.desc"))
+        self.g_power = group(tr("set.power.title"), tr("set.power.desc"))
         self.sw_awake = switch_row(tr("set.power.awake"), self._awake, tr("set.power.awake_sub"))
         self.dd_sleep = combo_row(tr("set.power.sleep"), [i18n.format_duration(v) for v in POWER_TIMES],
                                   self._sleep, tr("set.power.sleep_sub"))
-        ge.add(self.sw_awake)
-        ge.add(self.dd_sleep)
-        left.append(ge)
+        self.g_power.add(self.sw_awake)
+        self.g_power.add(self.dd_sleep)
+        left.append(self.g_power)
 
-        g2 = group(tr("set.wireless.title"))
+        self.g_wireless = group(tr("set.wireless.title"))
         self.sw_long = switch_row(tr("set.wireless.long_range"), self._long, tr("set.wireless.long_range_sub"))
-        g2.add(self.sw_long)
-        left.append(g2)
+        self.g_wireless.add(self.sw_long)
+        left.append(self.g_wireless)
 
         # ---- coluna direita: dispositivo, sistema e backup
-        g3 = group(tr("set.device.title"))
+        self.g_device = group(tr("set.device.title"))
         self.r_conn = Adw.ActionRow(title=tr("set.device.conn"))
         self.r_fw = Adw.ActionRow(title=tr("set.device.fw"))
         self.r_id = Adw.ActionRow(title=tr("set.device.id"))
@@ -1474,65 +1496,90 @@ class SettingPage(Page):
         self.bar.set_valign(Gtk.Align.CENTER)
         self.r_batt.add_suffix(self.bar)
         for r in (self.r_conn, self.r_fw, self.r_id, self.r_batt):
-            g3.add(r)
-        right.append(g3)
+            self.g_device.add(r)
+        right.append(self.g_device)
 
-        g4 = group(tr("set.sys.title"))
+        self.g_sys = group(tr("set.sys.title"))
         self.dd_lang = combo_row(tr("set.sys.lang"), [label for _, label in i18n.LANGUAGES],
                                  self._lang, tr("set.sys.lang_sub"))
         cur_lang_idx = next((i for i, (code, _) in enumerate(i18n.LANGUAGES) if code == i18n.get_lang()), 0)
         set_combo(self.dd_lang, cur_lang_idx)
-        g4.add(self.dd_lang)
+        self.g_sys.add(self.dd_lang)
         self.sw_auto = None
         if platform_utils.autostart_supported():
             self.sw_auto = switch_row(tr("set.sys.autostart"), self._autostart, tr("set.sys.autostart_sub"))
-            g4.add(self.sw_auto)
+            self.g_sys.add(self.sw_auto)
         mouse_info = platform_utils.detect_mouse_settings()
         if mouse_info is not None:
-            g4.add(action_button(tr(mouse_info["label_key"]), tr("common.open"),
-                                 mouse_info["open"], tr(mouse_info["sub_key"])))
-        right.append(g4)
+            self.g_sys.add(action_button(tr(mouse_info["label_key"]), tr("common.open"),
+                                         mouse_info["open"], tr(mouse_info["sub_key"])))
+        right.append(self.g_sys)
 
-        g5 = group(tr("set.cfg.title"))
-        g5.add(action_button(tr("set.cfg.export"), tr("common.export"), self._export, tr("set.cfg.export_sub")))
-        g5.add(action_button(tr("set.cfg.import"), tr("common.import"), self._import, tr("set.cfg.import_sub")))
-        g5.add(action_button(tr("set.cfg.reset"), tr("common.restore"), ctx.confirm_reset,
-                             tr("set.cfg.reset_sub"), css="destructive-action"))
-        right.append(g5)
+        self.g_cfg = group(tr("set.cfg.title"))
+        self.r_export = action_button(tr("set.cfg.export"), tr("common.export"), self._export, tr("set.cfg.export_sub"))
+        self.r_import = action_button(tr("set.cfg.import"), tr("common.import"), self._import, tr("set.cfg.import_sub"))
+        self.r_reset = action_button(tr("set.cfg.reset"), tr("common.restore"), ctx.confirm_reset,
+                                     tr("set.cfg.reset_sub"), css="destructive-action")
+        self.g_cfg.add(self.r_export)
+        self.g_cfg.add(self.r_import)
+        self.g_cfg.add(self.r_reset)
+        right.append(self.g_cfg)
         self.sw_auto_state()
 
     def _on_layout_mode(self, mode):
         self._apply_two_col(self._cols, mode)
 
+    def set_hardware_editable(self, editable: bool, has_flash: bool):
+        b = self.ctx.backend
+        mode = b.conn_mode or ("usb" if b.pid == 0xF55E else "dongle" if b.pid == 0xF5D5 else None)
+        self.g_buttons.set_sensitive(editable and has_flash)
+        self.g_power.set_sensitive(editable and has_flash)
+        self.g_wireless.set_sensitive(editable and has_flash and mode == "dongle" and b.long_range is not None)
+        self.r_export.set_sensitive(has_flash)
+        self.r_import.set_sensitive(editable and has_flash)
+        self.r_reset.set_sensitive(editable and has_flash)
+        self.g_device.set_sensitive(True)
+        self.g_sys.set_sensitive(True)
+
     def refresh(self):
-        set_combo(self.dd_deb, min(20, self.f.get("key_debounce")))
-        v = self.f.get("led_off_time")
-        items = [i18n.format_duration(x) for x in POWER_TIMES]
-        if v not in POWER_TIMES:            # valor fora da lista: insere na posição ordenada
-            secs = v * 10
-            label = (tr("set.power.custom_ms", m=secs // 60, s=secs % 60)
-                     if secs % 60 else tr("set.power.custom_m", m=secs // 60))
-            pos = next((i for i, x in enumerate(POWER_TIMES) if x > v), len(POWER_TIMES))
-            items.insert(pos, label)
-            self._sleep_vals = list(POWER_TIMES)
-            self._sleep_vals.insert(pos, v)
-            idx = pos
-        else:
-            idx = POWER_TIMES.index(v)
-            self._sleep_vals = list(POWER_TIMES)
-        set_combo(self.dd_sleep, idx, items)
-        set_switch(self.sw_awake, v >= 240)
-        self.dd_sleep.set_sensitive(v < 240)
+        if self.f is not None:
+            set_combo(self.dd_deb, min(20, self.f.get("key_debounce")))
+            v = self.f.get("led_off_time")
+            items = [i18n.format_duration(x) for x in POWER_TIMES]
+            if v not in POWER_TIMES:            # valor fora da lista: insere na posição ordenada
+                secs = v * 10
+                label = (tr("set.power.custom_ms", m=secs // 60, s=secs % 60)
+                         if secs % 60 else tr("set.power.custom_m", m=secs // 60))
+                pos = next((i for i, x in enumerate(POWER_TIMES) if x > v), len(POWER_TIMES))
+                items.insert(pos, label)
+                self._sleep_vals = list(POWER_TIMES)
+                self._sleep_vals.insert(pos, v)
+                idx = pos
+            else:
+                idx = POWER_TIMES.index(v)
+                self._sleep_vals = list(POWER_TIMES)
+            set_combo(self.dd_sleep, idx, items)
+            set_switch(self.sw_awake, v >= 240)
+            self.dd_sleep.set_sensitive(v < 240)
         self.refresh_info()
 
     def refresh_info(self):
         b = self.ctx.backend
-        has_conn = bool(b.pid)
+        mode = b.conn_mode or (
+            "usb" if b.pid == 0xF55E
+            else "dongle" if b.pid == 0xF5D5
+            else "bluetooth" if b.pid == BT_PID
+            else None
+        )
+        conn_keys = {
+            "usb": "set.device.usb",
+            "dongle": "set.device.dongle",
+            "bluetooth": "set.device.bluetooth",
+        }
+        has_conn = mode in conn_keys
         self.r_conn.set_visible(has_conn)
         if has_conn:
-            self.r_conn.set_subtitle(
-                tr("set.device.usb") if b.pid == 0xF55E else tr("set.device.dongle")
-            )
+            self.r_conn.set_subtitle(tr(conn_keys[mode]))
 
         has_fw = bool(b.version)
         self.r_fw.set_visible(has_fw)
@@ -1540,8 +1587,9 @@ class SettingPage(Page):
             self.r_fw.set_subtitle(f"{b.version[0]}.{b.version[1]:02d}")
 
         id_parts = []
+        bus_tag = "Bluetooth" if mode == "bluetooth" else "USB"
         if b.vid is not None and b.pid is not None:
-            id_parts.append(f"USB {b.vid:04X}:{b.pid:04X}")
+            id_parts.append(f"{bus_tag} {b.vid:04X}:{b.pid:04X}")
         elif b.pid is not None:
             id_parts.append(f"PID {b.pid:04X}")
         if b.cidmid:
@@ -1569,7 +1617,7 @@ class SettingPage(Page):
                 self.bar.remove_css_class(c)
             self.bar.add_css_class("batt-ok" if pct > 40 else "batt-warn" if pct > 15 else "batt-bad")
 
-        wireless = b.pid == 0xF5D5
+        wireless = mode == "dongle"
         self.sw_long.set_sensitive(wireless and b.long_range is not None)
         if b.long_range is not None:
             set_switch(self.sw_long, b.long_range)

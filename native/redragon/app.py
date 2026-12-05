@@ -71,6 +71,10 @@ class Ctx:
     def set_key_capture(self, fn):
         self.win.key_capture = fn
 
+    def select_tab(self, idx):
+        if 0 <= idx < len(self.win.tabs.btns):
+            self.win.tabs.btns[idx].set_active(True)
+
     @staticmethod
     def _apply_filters(dlg, filters):
         if not filters:
@@ -392,15 +396,18 @@ class MainWindow(Adw.ApplicationWindow):
         W.apply_language_font(i18n.get_lang())
         self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
         self.tabs.update_labels()
-        self.banner.set_title(tr("banner.asleep"))
         self._build_pages()
         self.stack.set_visible_child_name(f"p{self.active_tab}")
-        if self.backend.flash is not None:
+        if self.backend.flash is not None or self._last_state[0] == "bluetooth":
             self.refresh_pages(full=True)
-        if self.backend.battery is not None and self._last_state[0] == "ready":
+        st_name = self._last_state[0]
+        if self.backend.battery is not None and st_name in ("ready", "bluetooth"):
             self.batt.set_value(*self.backend.battery)
-        elif self._last_state[0] == "asleep":
+        elif st_name == "bluetooth":
+            self.batt.set_unknown("BT")
+        elif st_name == "asleep":
             self.batt.set_unknown(tr("batt.asleep"))
+        self._sync_ui_mode()
         self._apply_wait_texts(*self._last_state)
         self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
 
@@ -491,19 +498,44 @@ class MainWindow(Adw.ApplicationWindow):
         self.backend.stop()
         return False
 
+    def _sync_ui_mode(self):
+        state = self._last_state[0]
+        has_flash = self.backend.flash is not None
+        editable = state in ("ready", "asleep") and has_flash
+        if state == "bluetooth":
+            self.banner.set_title(tr("banner.bluetooth"))
+            self.banner.set_revealed(True)
+        elif state == "asleep":
+            self.banner.set_title(tr("banner.asleep"))
+            self.banner.set_revealed(True)
+        else:
+            self.banner.set_revealed(False)
+        for p in self.pages:
+            p.set_hardware_editable(editable, has_flash)
+
     # ------------------------------------------------------------- eventos
     def _on_event(self, ev, *a):
         if ev == "state":
             state, text = a
             self._last_state = (state, text)
-            self.banner.set_revealed(state == "asleep")
-            if state in ("ready", "asleep"):
+            if state in ("ready", "asleep", "bluetooth"):
                 self.wait_ring.set_running(False)
                 self.root_stack.set_visible_child_name("main")
                 if state == "asleep":
                     self.batt.set_unknown(tr("batt.asleep"))
+                elif state == "bluetooth":
+                    self.pages[2].stop_rec()
+                    if self.backend.battery is not None:
+                        self.batt.set_value(*self.backend.battery)
+                    else:
+                        self.batt.set_unknown("BT")
+                    self.refresh_pages(full=True)
+                    if self.backend.flash is None and self.active_tab != 4:
+                        self.ctx.select_tab(4)
+                self._sync_ui_mode()
                 self.pages[4].refresh_info()
             else:
+                self.banner.set_revealed(False)
                 self.root_stack.set_visible_child_name("wait")
                 self.wait_ring.set_state(state)
                 self._apply_wait_texts(state, text)
@@ -516,10 +548,12 @@ class MainWindow(Adw.ApplicationWindow):
             self.pages[4].refresh_info()
         elif ev == "loaded":
             self.refresh_pages(full=True)
+            self._sync_ui_mode()
         elif ev == "synced":
             self.refresh_pages()
         elif ev == "info":
             self.pages[4].refresh_info()
+            self._sync_ui_mode()
         elif ev == "saved":
             ok, text = a
             if not ok:

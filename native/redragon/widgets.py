@@ -1559,3 +1559,99 @@ class MacroEmptyGlyph(Gtk.DrawingArea):
         cr.stroke()
 
         cr.restore()
+
+
+class BluetoothGlyph(Gtk.DrawingArea):
+    """Emblema vetorial para o estado conectado via Bluetooth 5.1."""
+
+    def __init__(self, size=64):
+        super().__init__()
+        self._size = int(size)
+        self.set_content_width(self._size)
+        self.set_content_height(self._size)
+        self.set_halign(Gtk.Align.CENTER)
+        self.set_valign(Gtk.Align.CENTER)
+        self.set_draw_func(self._draw)
+
+    def _draw(self, _area, cr, w, h):
+        s = min(w, h)
+        ox = (w - s) / 2.0
+        oy = (h - s) / 2.0
+        cr.save()
+        cr.translate(ox, oy)
+
+        pad = 2.0
+        box_s = s - 2 * pad
+        r = box_s * 0.26
+        _rounded_rect(cr, pad, pad, box_s, box_s, r)
+        cr.set_source_rgba(0.15, 0.16, 0.22, 0.95)
+        cr.fill_preserve()
+        cr.set_line_width(1.2)
+        cr.set_source_rgba(0.38, 0.58, 1.0, 0.28)
+        cr.stroke()
+
+        glow = cairo.RadialGradient(s * 0.5, s * 0.45, 2.0, s * 0.5, s * 0.5, s * 0.52)
+        glow.add_color_stop_rgba(0.0, 0.23, 0.51, 0.96, 0.26)
+        glow.add_color_stop_rgba(1.0, 0.0, 0.0, 0.0, 0.0)
+        _rounded_rect(cr, pad, pad, box_s, box_s, r)
+        cr.set_source(glow)
+        cr.fill()
+
+        # Runa vetorial Bluetooth centralizada
+        cx, cy = s * 0.50, s * 0.50
+        dx = s * 0.16
+        dy = s * 0.27
+        my = s * 0.135
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_line_join(cairo.LINE_JOIN_ROUND)
+        cr.set_line_width(max(2.0, s * 0.055))
+        cr.set_source_rgb(0.45, 0.69, 1.0)
+        cr.move_to(cx - dx * 0.85, cy - my)
+        cr.line_to(cx + dx, cy + my)
+        cr.line_to(cx, cy + dy)
+        cr.line_to(cx, cy - dy)
+        cr.line_to(cx + dx, cy - my)
+        cr.line_to(cx - dx * 0.85, cy + my)
+        cr.stroke()
+
+        cr.restore()
+
+
+def make_bluetooth_notice(on_open_settings=None):
+    """Cartão central explicando modo somente leitura via Bluetooth 5.1."""
+    outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+    outer.set_valign(Gtk.Align.CENTER)
+    outer.set_halign(Gtk.Align.CENTER)
+    outer.set_vexpand(True)
+    outer.set_hexpand(True)
+
+    card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+    card.add_css_class("studio-card")
+    card.set_valign(Gtk.Align.CENTER)
+    card.set_halign(Gtk.Align.CENTER)
+    for side in ("top", "bottom", "start", "end"):
+        getattr(card, f"set_margin_{side}")(24)
+
+    glyph = BluetoothGlyph(64)
+    title = Gtk.Label(label=tr("bt.notice.title"))
+    title.add_css_class("title-2")
+    body = Gtk.Label(label=tr("bt.notice.body"))
+    body.add_css_class("dim")
+    body.set_wrap(True)
+    body.set_max_width_chars(52)
+    body.set_justify(Gtk.Justification.CENTER)
+
+    card.append(glyph)
+    card.append(title)
+    card.append(body)
+
+    if on_open_settings is not None:
+        btn = Gtk.Button(label=tr("bt.notice.open_settings"))
+        btn.add_css_class("suggested-action")
+        btn.add_css_class("pill")
+        btn.set_halign(Gtk.Align.CENTER)
+        btn.connect("clicked", lambda *_: on_open_settings())
+        card.append(btn)
+
+    outer.append(card)
+    return outer
