@@ -1680,7 +1680,10 @@ class SettingPage(Page):
         has_conn = mode in conn_keys
         self.r_conn.set_visible(has_conn)
         if has_conn:
-            self.r_conn.set_subtitle(tr(conn_keys[mode]))
+            conn_text = tr(conn_keys[mode])
+            if mode in ("bluetooth", "usb") and getattr(b, "dongle_present", False):
+                conn_text = f"{conn_text}  ·  {tr('set.device.dongle_standby')}"
+            self.r_conn.set_subtitle(conn_text)
 
         has_fw = bool(b.version)
         self.r_fw.set_visible(has_fw)

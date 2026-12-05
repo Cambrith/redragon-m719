@@ -95,9 +95,14 @@ STRINGS = {
         "zh": "蓝牙 5.1 模式",
     },
     "notice.bt.body": {
-        "en": "Firmware does not write over Bluetooth. Edits stay queued and apply automatically when switching to 2.4 GHz or USB-C.",
-        "pt": "O firmware não grava por Bluetooth. Suas alterações ficam salvas na fila e são aplicadas automaticamente ao mudar para 2,4 GHz ou cabo USB-C.",
-        "zh": "固件不支持通过蓝牙写入。您的修改将保存在队列中，切换至 2.4 GHz 或 USB-C 后自动写入鼠标。",
+        "en": "Firmware does not write over Bluetooth. Edits stay queued and apply automatically when switching to 2.4 GHz or plugging in the USB-C cable (works in any switch position).",
+        "pt": "O firmware não grava por Bluetooth. Suas alterações ficam salvas na fila e são aplicadas automaticamente ao mudar para 2,4 GHz ou conectar o cabo USB-C (funciona em qualquer posição da chave).",
+        "zh": "固件不支持通过蓝牙写入。您的修改将保存在队列中，切换至 2.4 GHz 或连接 USB-C 数据线后（任意开关位置均有效）自动写入鼠标。",
+    },
+    "notice.bt.body_dongle": {
+        "en": "Firmware does not write over Bluetooth. The 2.4 GHz receiver is already plugged in — slide the bottom switch to 2.4G or plug in the USB-C cable (works in any switch position) to sync queued edits.",
+        "pt": "O firmware não grava por Bluetooth. O receptor 2,4 GHz já está conectado — basta mover a chave inferior para 2.4G ou conectar o cabo USB-C (funciona em qualquer posição) para gravar a fila.",
+        "zh": "固件不支持通过蓝牙写入。检测到 2.4 GHz 接收器已插入 — 只需将底部开关拨至 2.4G，或在任意开关位置插入 USB-C 数据线即可自动同步队列中的修改。",
     },
     "notice.bt_nocache.title": {
         "en": "Bluetooth 5.1 connected",
@@ -105,9 +110,14 @@ STRINGS = {
         "zh": "已连接蓝牙 5.1",
     },
     "notice.bt_nocache.body": {
-        "en": "Connect once via 2.4 GHz or USB-C to load onboard memory and enable queued editing.",
-        "pt": "Conecte uma vez por 2,4 GHz ou cabo USB-C para ler a memória interna e liberar a edição em fila.",
-        "zh": "请先通过 2.4 GHz 或 USB-C 连接一次，读取板载内存后即可启用蓝牙队列编辑。",
+        "en": "Connect once via 2.4 GHz or USB-C (works in any switch position) to load onboard memory and enable queued editing.",
+        "pt": "Conecte uma vez por 2,4 GHz ou cabo USB-C (funciona em qualquer posição da chave) para ler a memória interna e liberar a edição em fila.",
+        "zh": "请先通过 2.4 GHz 或 USB-C（任意开关位置均可）连接一次，读取板载内存后即可启用蓝牙队列编辑。",
+    },
+    "notice.bt_nocache.body_dongle": {
+        "en": "The 2.4 GHz receiver is already plugged in — slide the bottom switch to 2.4G once (or plug in the USB-C cable) to load onboard memory and enable queued editing.",
+        "pt": "O receptor 2,4 GHz já está conectado — mova a chave para 2.4G uma vez (ou conecte o cabo USB-C) para ler a memória interna e liberar a edição em fila.",
+        "zh": "检测到 2.4 GHz 接收器已插入 — 将底部开关拨至 2.4G 一次（或插入 USB-C 数据线）即可读取板载内存并启用蓝牙队列编辑。",
     },
     "notice.bt_queued.title": {
         "en": "Change added to queue",
@@ -118,6 +128,11 @@ STRINGS = {
         "en": "Switch to 2.4 GHz or connect the USB-C cable whenever ready to write it to the mouse.",
         "pt": "Mude para 2,4 GHz ou conecte o cabo USB-C quando quiser gravar automaticamente no mouse.",
         "zh": "准备就绪后切换至 2.4 GHz 或连接 USB-C 数据线即可自动写入鼠标。",
+    },
+    "notice.bt_queued.body_dongle": {
+        "en": "The 2.4 GHz receiver is already plugged in — slide the bottom switch to 2.4G or plug in the USB-C cable (any switch position) to write it to the mouse.",
+        "pt": "O receptor 2,4 GHz já está conectado — mova a chave inferior para 2.4G ou conecte o cabo USB-C (em qualquer posição) para gravar no mouse.",
+        "zh": "2.4 GHz 接收器已就绪 — 将底部开关拨至 2.4G 或在任意开关位置插入 USB-C 数据线即可写入鼠标。",
     },
     "notice.bt_synced.title": {
         "en": "Queue synced to mouse",
@@ -753,15 +768,20 @@ STRINGS = {
         "pt": "Bluetooth 5.1 (edição em fila)",
         "zh": "蓝牙 5.1（队列同步）",
     },
+    "set.device.dongle_standby": {
+        "en": "2.4 GHz receiver connected (standby)",
+        "pt": "receptor 2,4 GHz conectado (em espera)",
+        "zh": "已插入 2.4 GHz 接收器（待机）",
+    },
     "bt.notice.title": {
         "en": "Connected via Bluetooth 5.1",
         "pt": "Conectado via Bluetooth 5.1",
         "zh": "已通过蓝牙 5.1 连接",
     },
     "bt.notice.body": {
-        "en": "The M719RGB-PRO V2 firmware does not allow reading or writing onboard memory over Bluetooth, and plugging in the USB-C cable automatically switches the mouse out of Bluetooth into wired mode. Live BLE battery monitoring remains active in Settings.\n\nConnect once via 2.4 GHz or USB-C to cache your profile — after that, you can even queue edits here while on Bluetooth and they will write automatically on your next 2.4 GHz or USB-C connection.",
-        "pt": "O firmware do M719RGB-PRO V2 não permite ler nem gravar a memória interna via Bluetooth, e conectar o cabo USB-C desativa automaticamente o Bluetooth no mouse para priorizar o modo com fio. O monitoramento de bateria BLE continua ativo em Ajustes.\n\nConecte o mouse uma vez por 2,4 GHz ou cabo USB-C para carregar o perfil — depois disso, você poderá editar em fila mesmo no Bluetooth, com gravação automática ao alternar para 2,4 GHz ou USB-C.",
-        "zh": "M719RGB-PRO V2 固件不支持通过蓝牙读写板载配置内存；且插入 USB-C 数据线时，鼠标会自动退出蓝牙并切换为有线模式。您仍可在“设置”中实时查看 BLE 电量。\n\n通过 2.4 GHz 或 USB-C 连接一次即可缓存配置文件；此后即使在蓝牙模式下也可以修改配置，下次切换至 2.4 GHz 或 USB-C 时将自动写入鼠标。",
+        "en": "The M719RGB-PRO V2 firmware does not allow reading or writing onboard memory over Bluetooth, and plugging in the USB-C cable overrides wireless/BT into wired mode regardless of the bottom switch position (BT, OFF, or 2.4G). Live BLE battery monitoring remains active in Settings.\n\nConnect once via 2.4 GHz or USB-C to cache your profile — after that, you can even queue edits here while on Bluetooth and they will write automatically on your next 2.4 GHz or USB-C connection.",
+        "pt": "O firmware do M719RGB-PRO V2 não permite ler nem gravar a memória interna via Bluetooth, e conectar o cabo USB-C assume o modo com fio automaticamente em qualquer posição da chave inferior (BT, OFF ou 2.4G), desativando o Bluetooth até você desconectar o cabo. O monitoramento de bateria BLE continua ativo em Ajustes.\n\nConecte o mouse uma vez por 2,4 GHz ou cabo USB-C para carregar o perfil — depois disso, você poderá editar em fila mesmo no Bluetooth, com gravação automática ao alternar para 2,4 GHz ou USB-C.",
+        "zh": "M719RGB-PRO V2 固件不支持通过蓝牙读写板载配置内存；且无论底部开关处于何种位置（BT、OFF 或 2.4G），插入 USB-C 数据线后都会立即切换为有线模式并断开蓝牙。您仍可在“设置”中实时查看 BLE 电量。\n\n通过 2.4 GHz 或 USB-C 连接一次即可缓存配置文件；此后即使在蓝牙模式下也可以修改配置，下次切换至 2.4 GHz 或 USB-C 时将自动写入鼠标。",
     },
     "bt.notice.open_settings": {
         "en": "View device & battery",

@@ -149,6 +149,40 @@ def find_hidraw(platform_override=None, hid_mod=None):
     return _find_hidapi_device(hid_mod=hid_mod)
 
 
+def has_dongle(platform_override=None, hid_mod=None) -> bool:
+    """True se o receptor sem fio 2,4 GHz (3554:F5D5) estiver conectado ao computador."""
+    plat = platform_override if platform_override is not None else sys.platform
+    if plat.startswith("linux"):
+        for sysdir in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
+            try:
+                with open(os.path.join(sysdir, "device/uevent"), encoding="utf-8", errors="ignore") as fh:
+                    uevent = fh.read().upper()
+                ids = [l for l in uevent.splitlines() if l.startswith("HID_ID=")]
+                if not ids:
+                    continue
+                _, vid, pid = ids[0].split("=")[1].split(":")
+                if int(vid, 16) == VID and int(pid, 16) == 0xF5D5:
+                    with open(os.path.join(sysdir, "device/report_descriptor"), "rb") as fh:
+                        if _has_vendor_report8(fh.read()):
+                            return True
+            except (OSError, ValueError):
+                continue
+        if _import_hidapi() is None:
+            return False
+    if hid_mod is None:
+        hid_mod = _import_hidapi()
+    if hid_mod is None:
+        return False
+    try:
+        try:
+            entries = list(hid_mod.enumerate(VID, 0xF5D5))
+        except TypeError:
+            entries = [e for e in hid_mod.enumerate(VID, 0) if e.get("product_id") == 0xF5D5]
+        return bool(entries)
+    except Exception:
+        return False
+
+
 def read_usb_serial(hidraw_path, platform_override=None, hid_mod=None):
     """Lê o número de série USB real do dispositivo conectado, se exposto pelo hardware/SO."""
     plat = platform_override if platform_override is not None else sys.platform
@@ -156,17 +190,23 @@ def read_usb_serial(hidraw_path, platform_override=None, hid_mod=None):
         try:
             cur = os.path.realpath(f"/sys/class/hidraw/{os.path.basename(hidraw_path)}/device")
             for _ in range(6):
-                sp = os.path.join(cur, "serial")
-                if os.path.isfile(sp):
-                    with open(sp, encoding="utf-8", errors="ignore") as fh:
-                        val = fh.read().strip()
-                    if val:
-                        return val
+                vp = os.path.join(cur, "idVendor")
+                if os.path.isfile(vp):
+                    with open(vp, encoding="utf-8", errors="ignore") as fh:
+                        vid_s = fh.read().strip()
+                    if int(vid_s, 16) != VID:
+                        return None
+                    sp = os.path.join(cur, "serial")
+                    if os.path.isfile(sp):
+                        with open(sp, encoding="utf-8", errors="ignore") as fh:
+                            val = fh.read().strip()
+                        return val or None
+                    return None
                 parent = os.path.dirname(cur)
                 if parent == cur:
                     break
                 cur = parent
-        except OSError:
+        except (OSError, ValueError):
             return None
         return None
     if hid_mod is None:

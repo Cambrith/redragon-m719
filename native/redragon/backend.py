@@ -31,6 +31,7 @@ from .protocol import (
     VID,
     find_bluetooth,
     find_hidraw,
+    has_dongle,
     has_linux_bluetooth_hidraw,
     read_usb_serial,
 )
@@ -212,6 +213,7 @@ class Backend:
         self.pid = None
         self.serial = None
         self.bt_address = None
+        self.dongle_present = False
         self.autosave = True
         self.q = queue.Queue()
         self._stop = False
@@ -308,41 +310,57 @@ class Backend:
                 except (DeviceError, OSError):
                     self._register_miss()
 
+    def _refresh_dongle_present(self, emit=True) -> bool:
+        if os.environ.get("RD_DEMO"):
+            return self.dongle_present
+        present = bool(has_dongle())
+        if present != self.dongle_present:
+            self.dongle_present = present
+            if emit:
+                self._emit("info")
+        return present
+
     def _try_seamless_handoff(self) -> bool:
         """Tenta migrar diretamente para outro transporte ativo antes de exibir offline."""
+        was_usb = (self.conn_mode == "usb")
         if self.mouse:
             try:
                 self.mouse.close()
             except OSError:
                 pass
             self.mouse = None
-        new_path, new_pid = find_hidraw()
-        if new_path:
-            m = None
-            handed_off = False
-            try:
-                m = Mouse(new_path).open()
-                m.pid = new_pid
-                if m.online(timeout=0.35, retries=1):
-                    if self._switch_device(new_path, new_pid, opened_mouse=m):
-                        handed_off = True
+        deadline = time.monotonic() + (1.4 if was_usb else 0.0)
+        while not self._stop:
+            new_path, new_pid = find_hidraw()
+            if new_path:
+                m = None
+                handed_off = False
+                try:
+                    m = Mouse(new_path).open()
+                    m.pid = new_pid
+                    if m.online(timeout=0.25, retries=1):
+                        if self._switch_device(new_path, new_pid, opened_mouse=m):
+                            handed_off = True
+                            try:
+                                self._merge(HEADER_RANGES)
+                            except DeviceError:
+                                pass
+                            return True
+                except (DeviceError, OSError):
+                    pass
+                finally:
+                    if m is not None and not handed_off:
                         try:
-                            self._merge(HEADER_RANGES)
-                        except DeviceError:
+                            m.close()
+                        except OSError:
                             pass
-                        return True
-            except (DeviceError, OSError):
-                pass
-            finally:
-                if m is not None and not handed_off:
-                    try:
-                        m.close()
-                    except OSError:
-                        pass
-        bt = find_bluetooth()
-        if bt is not None:
-            self._enter_bluetooth(bt, keep_flash=True)
-            return True
+            bt = find_bluetooth()
+            if bt is not None:
+                self._enter_bluetooth(bt, keep_flash=True)
+                return True
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(0.25)
         return False
 
     def _register_miss(self):
@@ -371,6 +389,7 @@ class Backend:
         self.cidmid = None
         self.long_range = None
         self.battery = None
+        self._refresh_dongle_present(emit=False)
         self._sleep_misses = 0
         self._fast_reconnect = True
         self._batt_tracker.reset()
@@ -389,6 +408,7 @@ class Backend:
         self.cidmid = None
         self.long_range = None
         self.battery = None
+        self._refresh_dongle_present(emit=False)
         self._sleep_misses = 0
         self._fast_reconnect = True
         self._batt_tracker.reset()
@@ -432,6 +452,7 @@ class Backend:
         self.pid = bt_info.pid
         self.serial = None
         self.bt_address = (bt_info.address or "").strip() or None
+        self._refresh_dongle_present(emit=False)
         self.version = None
         self.cidmid = None
         self.long_range = None
@@ -458,6 +479,7 @@ class Backend:
         self.conn_mode = "usb" if pid == 0xF55E else "dongle"
         self.bt_address = None
         self.serial = read_usb_serial(getattr(m, "path", None))
+        self._refresh_dongle_present(emit=False)
         self._set_state("reading", tr("wait.reading.sub"))
         try:
             m.set_pc_driver_status(True)
@@ -646,6 +668,7 @@ class Backend:
 
         if do_fast:
             self._bt_fast_poll_t = now
+            self._refresh_dongle_present(emit=True)
             bt_still_hid = (not sys.platform.startswith("linux")) or has_linux_bluetooth_hidraw()
 
             # 1. Verifica se USB-C foi conectado ou se o mouse voltou para o receptor 2,4 GHz
@@ -709,6 +732,7 @@ class Backend:
             raise OSError("Device disconnected")
 
         new_path, new_pid = find_hidraw()
+        self._refresh_dongle_present(emit=True)
         cur_pair = (mpath, getattr(self.mouse, "pid", None))
         if new_path and cur_pair[0] is not None and (new_path, new_pid) != cur_pair:
             if new_pid == 0xF55E:
@@ -772,6 +796,7 @@ class Backend:
         self.conn_mode = "usb" if new_pid == 0xF55E else "dongle"
         self.bt_address = None
         self.serial = read_usb_serial(getattr(m, "path", None))
+        self._refresh_dongle_present(emit=False)
         self._sleep_misses = 0
         self._batt_tracker.reset()
         try:

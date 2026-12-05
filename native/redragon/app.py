@@ -585,25 +585,28 @@ class MainWindow(Adw.ApplicationWindow):
             if self.notice.get_reveal_child():
                 self.notice.dismiss()
             elif self.backend.has_staged:
+                body_key = "notice.bt_queued.body_dongle" if self.backend.dongle_present else "notice.bt_queued.body"
                 self.notice.show_notice(
                     tr("notice.bt_queued.title"),
-                    tr("notice.bt_queued.body"),
+                    tr(body_key),
                     kind="warn",
                     duration_ms=0,
                     action_label=tr("banner.bt_discard"),
                     on_action=self._discard_bt_queue,
                 )
             elif self.backend.flash is not None:
+                body_key = "notice.bt.body_dongle" if self.backend.dongle_present else "notice.bt.body"
                 self.notice.show_notice(
                     tr("notice.bt.title"),
-                    tr("notice.bt.body"),
+                    tr(body_key),
                     kind="bt",
                     duration_ms=8000,
                 )
             else:
+                body_key = "notice.bt_nocache.body_dongle" if self.backend.dongle_present else "notice.bt_nocache.body"
                 self.notice.show_notice(
                     tr("notice.bt_nocache.title"),
-                    tr("notice.bt_nocache.body"),
+                    tr(body_key),
                     kind="bt",
                     duration_ms=8000,
                 )
@@ -685,9 +688,10 @@ class MainWindow(Adw.ApplicationWindow):
         elif ev == "staged":
             staged_now = bool(a[0])
             if staged_now and not self._prev_has_staged and self._last_state[0] == "bluetooth":
+                body_key = "notice.bt_queued.body_dongle" if self.backend.dongle_present else "notice.bt_queued.body"
                 self.notice.show_notice(
                     tr("notice.bt_queued.title"),
-                    tr("notice.bt_queued.body"),
+                    tr(body_key),
                     kind="warn",
                     duration_ms=0,
                     action_label=tr("banner.bt_discard"),
