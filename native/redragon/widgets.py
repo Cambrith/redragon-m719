@@ -147,15 +147,10 @@ levelbar.batt-warn block.filled {{ background: #ffc247; }}
 levelbar.batt-bad block.filled {{ background: #ff3b36; }}
 levelbar block.empty {{ background: #34343c; }}
 
-/* Mode pill & floating bottom-right notice */
-.mode-pill {{ border-radius: 999px; padding: 3px 10px; min-height: 24px;
-    font-size: 11.5px; font-weight: 700; }}
-.mode-pill-bt {{ background: alpha(#3b82f6, .16); border: 1px solid alpha(#3b82f6, .38); color: #7cb3ff; }}
-.mode-pill-bt:hover {{ background: alpha(#3b82f6, .24); }}
-.mode-pill-queue {{ background: alpha(#f59e0b, .16); border: 1px solid alpha(#f59e0b, .42); color: #ffd16b; }}
-.mode-pill-queue:hover {{ background: alpha(#f59e0b, .24); }}
-.mode-pill-asleep {{ background: alpha(#9a9aa6, .14); border: 1px solid alpha(#9a9aa6, .28); color: #c4c4d0; }}
-.mode-popover {{ padding: 4px; }}
+/* Minimalist connection indicator & floating bottom-right notice */
+.conn-chip {{ border-radius: 8px; padding: 4px 6px; min-width: 28px; min-height: 28px;
+    background: transparent; border: none; }}
+.conn-chip:hover {{ background: alpha(#ffffff, .08); }}
 .floating-notice {{ background: #22222a; border: 1px solid alpha(#ffffff, .12);
     border-radius: 14px; padding: 13px 15px;
     box-shadow: 0 10px 28px alpha(#000000, .55); }}
@@ -164,8 +159,6 @@ levelbar block.empty {{ background: #34343c; }}
 .floating-notice.notice-ok {{ border-color: alpha(#3fd47c, .50); }}
 .floating-notice-title {{ font-weight: 700; font-size: 13px; color: #f4f4f8; }}
 .floating-notice-body {{ font-size: 12px; color: #a8a8b6; }}
-.notice-ico-warn {{ color: #ffd16b; }}
-.notice-ico-ok {{ color: #67e69b; }}
 """
 
 
@@ -1796,15 +1789,9 @@ class FloatingNotice(Gtk.Revealer):
         if kind == "bt":
             self.ico_box.append(BluetoothGlyph(24))
         elif kind == "ok":
-            ico = Gtk.Image.new_from_icon_name("object-select-symbolic")
-            ico.set_pixel_size(18)
-            ico.add_css_class("notice-ico-ok")
-            self.ico_box.append(ico)
+            self.ico_box.append(NoticeGlyph("ok", 24))
         else:
-            ico = Gtk.Image.new_from_icon_name("dialog-warning-symbolic")
-            ico.set_pixel_size(18)
-            ico.add_css_class("notice-ico-warn")
-            self.ico_box.append(ico)
+            self.ico_box.append(NoticeGlyph("warn", 24))
 
         for cls in ("notice-bt", "notice-warn", "notice-ok"):
             self.card.remove_css_class(cls)
@@ -1833,96 +1820,166 @@ class FloatingNotice(Gtk.Revealer):
         self._cancel_timer()
 
 
-class ModePill(Gtk.MenuButton):
-    """Pílula discreta no cabeçalho para modo Bluetooth / fila / repouso com popover detalhado."""
+class NoticeGlyph(Gtk.DrawingArea):
+    """Emblema vetorial independente de tema para avisos flutuantes (warn / ok)."""
 
-    def __init__(self):
+    def __init__(self, kind="warn", size=24):
         super().__init__()
-        self.add_css_class("mode-pill")
+        self._kind = kind
+        self._size = int(size)
+        self.set_content_width(self._size)
+        self.set_content_height(self._size)
+        self.set_valign(Gtk.Align.CENTER)
+        self.set_draw_func(self._draw)
+
+    def _draw(self, _area, cr, w, h):
+        s = min(w, h)
+        ox = (w - s) / 2.0
+        oy = (h - s) / 2.0
+        cr.save()
+        cr.translate(ox, oy)
+
+        pad = 1.2
+        box_s = s - 2 * pad
+        r = box_s * 0.28
+        _rounded_rect(cr, pad, pad, box_s, box_s, r)
+        cr.set_source_rgba(0.15, 0.16, 0.21, 0.96)
+        cr.fill_preserve()
+        cr.set_line_width(1.1)
+        if self._kind == "ok":
+            cr.set_source_rgba(0.25, 0.83, 0.49, 0.45)
+        else:
+            cr.set_source_rgba(0.96, 0.62, 0.04, 0.45)
+        cr.stroke()
+
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_line_join(cairo.LINE_JOIN_ROUND)
+        cr.set_line_width(max(1.8, s * 0.085))
+        if self._kind == "ok":
+            cr.set_source_rgb(0.40, 0.90, 0.61)
+            cr.move_to(s * 0.28, s * 0.52)
+            cr.line_to(s * 0.44, s * 0.67)
+            cr.line_to(s * 0.72, s * 0.35)
+            cr.stroke()
+        else:
+            cr.set_source_rgb(1.0, 0.82, 0.42)
+            cr.move_to(s * 0.50, s * 0.27)
+            cr.line_to(s * 0.50, s * 0.55)
+            cr.stroke()
+            cr.new_sub_path()
+            cr.arc(s * 0.50, s * 0.71, max(1.2, s * 0.055), 0, math.tau)
+            cr.fill()
+
+        cr.restore()
+
+
+class ConnChip(Gtk.Button):
+    """Indicador minimalista vetorial do modo de conexão no cabeçalho (ao lado da bateria)."""
+
+    def __init__(self, on_click=None):
+        super().__init__()
+        self.add_css_class("flat")
+        self.add_css_class("conn-chip")
         self.set_valign(Gtk.Align.CENTER)
         self.set_visible(False)
+        self._mode = None
+        self._has_staged = False
+        self._on_click = on_click
 
-        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        self.ico = Gtk.Image()
-        self.ico.set_pixel_size(13)
-        self.lbl = Gtk.Label(label="")
-        box.append(self.ico)
-        box.append(self.lbl)
-        self.set_child(box)
+        self.area = Gtk.DrawingArea()
+        self.area.set_content_width(20)
+        self.area.set_content_height(18)
+        self.area.set_valign(Gtk.Align.CENTER)
+        self.area.set_draw_func(self._draw)
+        self.set_child(self.area)
+        self.connect("clicked", lambda *_: self._on_click() if self._on_click else None)
 
-        pop = Gtk.Popover()
-        pbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        pbox.add_css_class("mode-popover")
-        pbox.set_size_request(280, -1)
-        for side in ("top", "bottom", "start", "end"):
-            getattr(pbox, f"set_margin_{side}")(10)
-
-        self.pop_title = Gtk.Label(label="", xalign=0)
-        self.pop_title.add_css_class("heading")
-        self.pop_body = Gtk.Label(label="", xalign=0)
-        self.pop_body.add_css_class("dim")
-        self.pop_body.set_wrap(True)
-        self.pop_body.set_max_width_chars(38)
-
-        self._action_cb = None
-        self.pop_btn = Gtk.Button(label="")
-        self.pop_btn.set_halign(Gtk.Align.END)
-        self.pop_btn.connect("clicked", self._on_action)
-
-        pbox.append(self.pop_title)
-        pbox.append(self.pop_body)
-        pbox.append(self.pop_btn)
-        pop.set_child(pbox)
-        self.set_popover(pop)
-
-    def _on_action(self, *_):
-        pop = self.get_popover()
-        if pop is not None:
-            pop.popdown()
-        if self._action_cb is not None:
-            self._action_cb()
-
-    def update_state(self, state, has_flash, has_staged, on_discard=None, on_open_settings=None):
-        for cls in ("mode-pill-bt", "mode-pill-queue", "mode-pill-asleep"):
-            self.remove_css_class(cls)
-        for cls in ("destructive-action", "suggested-action"):
-            self.pop_btn.remove_css_class(cls)
-
-        if state == "bluetooth" and has_staged:
-            self.add_css_class("mode-pill-queue")
-            self.ico.set_from_icon_name("document-save-symbolic")
-            self.lbl.set_text(tr("pill.bt_queue"))
-            self.pop_title.set_text(tr("notice.bt_queued.title"))
-            self.pop_body.set_text(tr("notice.bt.body"))
-            self._action_cb = on_discard
-            self.pop_btn.set_label(tr("banner.bt_discard"))
-            self.pop_btn.add_css_class("destructive-action")
-            self.pop_btn.set_visible(on_discard is not None)
-            self.set_visible(True)
-        elif state == "bluetooth":
-            self.add_css_class("mode-pill-bt")
-            self.ico.set_from_icon_name("bluetooth-active-symbolic")
-            self.lbl.set_text(tr("pill.bt"))
-            if has_flash:
-                self.pop_title.set_text(tr("notice.bt.title"))
-                self.pop_body.set_text(tr("notice.bt.body"))
+    def update_state(self, state, conn_mode, has_flash, has_staged):
+        self._has_staged = bool(has_staged)
+        if state == "bluetooth":
+            self._mode = "bluetooth"
+            if has_staged:
+                tip = f"{tr('set.device.bluetooth_queue')}  ·  {tr('pill.bt_queue')}"
+            elif has_flash:
+                tip = tr("set.device.bluetooth_queue")
             else:
-                self.pop_title.set_text(tr("notice.bt_nocache.title"))
-                self.pop_body.set_text(tr("notice.bt_nocache.body"))
-            self._action_cb = on_open_settings
-            self.pop_btn.set_label(tr("bt.notice.open_settings"))
-            self.pop_btn.add_css_class("suggested-action")
-            self.pop_btn.set_visible(on_open_settings is not None)
+                tip = tr("set.device.bluetooth")
+            self.set_tooltip_text(tip)
             self.set_visible(True)
         elif state == "asleep":
-            self.add_css_class("mode-pill-asleep")
-            self.ico.set_from_icon_name("weather-clear-night-symbolic")
-            self.lbl.set_text(tr("pill.asleep"))
-            self.pop_title.set_text(tr("notice.asleep.title"))
-            self.pop_body.set_text(tr("notice.asleep.body"))
-            self._action_cb = None
-            self.pop_btn.set_visible(False)
+            self._mode = "asleep"
+            self.set_tooltip_text(tr("notice.asleep.title"))
+            self.set_visible(True)
+        elif state == "ready" and conn_mode in ("usb", "dongle"):
+            self._mode = conn_mode
+            self.set_tooltip_text(tr("set.device.usb" if conn_mode == "usb" else "set.device.dongle"))
             self.set_visible(True)
         else:
-            self._action_cb = None
+            self._mode = None
             self.set_visible(False)
+        self.area.queue_draw()
+
+    def _draw(self, _area, cr, w, h):
+        cx, cy = w * 0.5, h * 0.5
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_line_join(cairo.LINE_JOIN_ROUND)
+
+        if self._mode == "bluetooth":
+            # Runa vetorial Bluetooth minimalista
+            bx = cx - (1.0 if self._has_staged else 0.0)
+            dx = 3.3
+            dy = 5.6
+            my = 2.8
+            cr.set_line_width(1.6)
+            cr.set_source_rgb(0.45, 0.69, 1.0)
+            cr.move_to(bx - dx * 0.85, cy - my)
+            cr.line_to(bx + dx, cy + my)
+            cr.line_to(bx, cy + dy)
+            cr.line_to(bx, cy - dy)
+            cr.line_to(bx + dx, cy - my)
+            cr.line_to(bx - dx * 0.85, cy + my)
+            cr.stroke()
+
+            if self._has_staged:
+                dot_x, dot_y = w - 3.6, 3.6
+                cr.new_sub_path()
+                cr.arc(dot_x, dot_y, 3.2, 0, math.tau)
+                cr.set_source_rgba(0.05, 0.05, 0.07, 0.95)
+                cr.fill()
+                cr.new_sub_path()
+                cr.arc(dot_x, dot_y, 2.2, 0, math.tau)
+                cr.set_source_rgb(1.0, 0.76, 0.28)
+                cr.fill()
+
+        elif self._mode == "dongle":
+            # Ondas sem fio 2,4 GHz discretas
+            ox, oy = cx - 1.5, cy + 4.0
+            cr.new_sub_path()
+            cr.arc(ox, oy, 1.5, 0, math.tau)
+            cr.set_source_rgba(0.68, 0.69, 0.76, 0.95)
+            cr.fill()
+            cr.set_line_width(1.45)
+            for rad in (4.5, 7.8):
+                cr.new_sub_path()
+                cr.arc(ox, oy, rad, -math.pi * 0.45, 0.05)
+                cr.stroke()
+
+        elif self._mode == "usb":
+            # Conector USB minimalista
+            cr.set_source_rgba(0.68, 0.69, 0.76, 0.95)
+            cr.set_line_width(1.4)
+            _rounded_rect(cr, cx - 4.2, cy - 1.8, 8.4, 6.2, 1.6)
+            cr.stroke()
+            cr.rectangle(cx - 2.6, cy - 5.2, 5.2, 3.4)
+            cr.stroke()
+            cr.move_to(cx, cy + 4.4)
+            cr.line_to(cx, cy + 7.2)
+            cr.stroke()
+
+        elif self._mode == "asleep":
+            # Meia-lua minimalista
+            cr.set_line_width(1.45)
+            cr.set_source_rgba(0.76, 0.76, 0.84, 0.95)
+            cr.new_sub_path()
+            cr.arc(cx, cy, 4.8, -math.pi * 0.25, math.pi * 1.15)
+            cr.stroke()

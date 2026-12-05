@@ -278,11 +278,11 @@ class MainWindow(Adw.ApplicationWindow):
         hb.pack_start(logo)
         self.tabs = TabBar(self._select_tab)
         hb.set_title_widget(self.tabs)
-        self.mode_pill = W.ModePill()
+        self.conn_chip = W.ConnChip(on_click=self._on_conn_chip_clicked)
         self.batt = W.BatteryChip()
         self.batt.set_unknown("—")
         hb.pack_end(self.batt)
-        hb.pack_end(self.mode_pill)
+        hb.pack_end(self.conn_chip)
         view.add_top_bar(hb)
 
         # ---- paginas (transição gerida manualmente em 2 fases para evitar sobreposição visual)
@@ -562,17 +562,52 @@ class MainWindow(Adw.ApplicationWindow):
             self.notice.dismiss()
             self.ctx.toast(tr("bt.staged.discarded"))
 
+    def _on_conn_chip_clicked(self):
+        state = self._last_state[0]
+        if state == "bluetooth":
+            if self.notice.get_reveal_child():
+                self.notice.dismiss()
+            elif self.backend.has_staged:
+                self.notice.show_notice(
+                    tr("notice.bt_queued.title"),
+                    tr("notice.bt_queued.body"),
+                    kind="warn",
+                    duration_ms=0,
+                    action_label=tr("banner.bt_discard"),
+                    on_action=self._discard_bt_queue,
+                )
+            elif self.backend.flash is not None:
+                self.notice.show_notice(
+                    tr("notice.bt.title"),
+                    tr("notice.bt.body"),
+                    kind="bt",
+                    duration_ms=8000,
+                )
+            else:
+                self.notice.show_notice(
+                    tr("notice.bt_nocache.title"),
+                    tr("notice.bt_nocache.body"),
+                    kind="bt",
+                    duration_ms=8000,
+                )
+        elif state == "asleep":
+            if self.notice.get_reveal_child():
+                self.notice.dismiss()
+            else:
+                self.notice.show_notice(
+                    tr("notice.asleep.title"),
+                    tr("notice.asleep.body"),
+                    kind="warn",
+                    duration_ms=6000,
+                )
+        elif state == "ready":
+            self.ctx.select_tab(4)
+
     def _sync_ui_mode(self):
         state = self._last_state[0]
         has_flash = self.backend.flash is not None
         editable = state in ("ready", "asleep", "bluetooth") and has_flash
-        self.mode_pill.update_state(
-            state,
-            has_flash,
-            self.backend.has_staged,
-            on_discard=self._discard_bt_queue,
-            on_open_settings=lambda: self.ctx.select_tab(4),
-        )
+        self.conn_chip.update_state(state, self.backend.conn_mode, has_flash, self.backend.has_staged)
         for p in self.pages:
             p.set_hardware_editable(editable, has_flash)
 
@@ -610,16 +645,16 @@ class MainWindow(Adw.ApplicationWindow):
                                 tr("notice.bt.title"),
                                 tr("notice.bt.body"),
                                 kind="bt",
-                                duration_ms=7000,
+                                duration_ms=8000,
                             )
                         else:
                             self.notice.show_notice(
                                 tr("notice.bt_nocache.title"),
                                 tr("notice.bt_nocache.body"),
                                 kind="bt",
-                                duration_ms=7500,
+                                duration_ms=8500,
                             )
-                elif prev_state == "asleep":
+                elif prev_state in ("asleep", "bluetooth"):
                     self.notice.dismiss()
                 self._sync_ui_mode()
                 self.pages[4].refresh_info()
@@ -647,7 +682,7 @@ class MainWindow(Adw.ApplicationWindow):
                     tr("notice.bt_queued.title"),
                     tr("notice.bt_queued.body"),
                     kind="warn",
-                    duration_ms=4500,
+                    duration_ms=0,
                     action_label=tr("banner.bt_discard"),
                     on_action=self._discard_bt_queue,
                 )
