@@ -14,7 +14,6 @@ from . import i18n, keys, platform_utils, widgets as W
 from .backend import BACKUP_DIR, Backend
 from .i18n import tr
 from .pages import ButtonPage, LightPage, MacroPage, SensorPage, SettingPage
-from .protocol import MODEL_NAME
 
 TITLE = "Invader Control"
 TABS = [
@@ -294,14 +293,12 @@ class MainWindow(Adw.ApplicationWindow):
         self.root_stack = Gtk.Stack()
         self.root_stack.add_named(self.stack, "main")
 
-        # ---- tela de conexao (anel de telemetria animado, nome oficial do dispositivo)
+        # ---- tela de conexao (anel de telemetria animado)
         wait = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         wait.set_valign(Gtk.Align.CENTER)
         wait.set_halign(Gtk.Align.CENTER)
         self.wait_ring = W.SyncRing()
-        self.wait_ring.set_margin_bottom(6)
-        self.wait_model = Gtk.Label(label=MODEL_NAME)
-        self.wait_model.add_css_class("wait-model")
+        self.wait_ring.set_margin_bottom(8)
         self.wait_title = Gtk.Label(label=tr("wait.searching.title"))
         self.wait_title.add_css_class("title-1")
         self.wait_sub = Gtk.Label(label=tr("wait.searching.sub"))
@@ -309,7 +306,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.wait_sub.set_wrap(True)
         self.wait_sub.set_max_width_chars(52)
         self.wait_sub.set_justify(Gtk.Justification.CENTER)
-        for w in (self.wait_ring, self.wait_model, self.wait_title, self.wait_sub):
+        for w in (self.wait_ring, self.wait_title, self.wait_sub):
             wait.append(w)
         self.root_stack.add_named(wait, "wait")
         self.root_stack.set_visible_child_name("wait")
