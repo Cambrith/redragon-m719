@@ -291,7 +291,10 @@ class MainWindow(Adw.ApplicationWindow):
         self.pages = []
         self._build_pages()
         self.root_stack = Gtk.Stack()
+        self.root_stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self.root_stack.set_transition_duration(180)
         self.root_stack.add_named(self.stack, "main")
+        self.root_stack.add_named(Gtk.Box(), "boot")
 
         # ---- tela de conexao (anel de telemetria animado)
         wait = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -309,7 +312,8 @@ class MainWindow(Adw.ApplicationWindow):
         for w in (self.wait_ring, self.wait_title, self.wait_sub):
             wait.append(w)
         self.root_stack.add_named(wait, "wait")
-        self.root_stack.set_visible_child_name("wait")
+        self.root_stack.set_visible_child_name("boot")
+        self._boot_timer = GLib.timeout_add(180, self._reveal_boot_wait)
 
         overlay = Gtk.Overlay()
         overlay.set_child(self.root_stack)
@@ -544,7 +548,20 @@ class MainWindow(Adw.ApplicationWindow):
                 continue                    # nao apaga um macro que o usuario esta editando
             p.reload()
 
+    def _cancel_boot_timer(self):
+        if getattr(self, "_boot_timer", 0):
+            GLib.source_remove(self._boot_timer)
+            self._boot_timer = 0
+
+    def _reveal_boot_wait(self):
+        self._boot_timer = 0
+        if self.root_stack.get_visible_child_name() == "boot" and self._last_state[0] == "searching":
+            self.root_stack.set_visible_child_name("wait")
+            self.wait_ring.set_state("searching")
+        return False
+
     def _closing(self, *_):
+        self._cancel_boot_timer()
         if self._tab_anim is not None:
             self._tab_anim.skip()
             self._tab_anim = None
@@ -619,6 +636,7 @@ class MainWindow(Adw.ApplicationWindow):
             self._prev_state_name = state
             self._last_state = (state, text)
             if state in ("ready", "asleep", "bluetooth"):
+                self._cancel_boot_timer()
                 self.wait_ring.set_running(False)
                 self.root_stack.set_visible_child_name("main")
                 if state == "asleep":
@@ -645,11 +663,15 @@ class MainWindow(Adw.ApplicationWindow):
                 self.pages[4].refresh_info()
             else:
                 self.notice.dismiss()
-                self.root_stack.set_visible_child_name("wait")
-                self.wait_ring.set_state(state)
                 self._apply_wait_texts(state, text)
                 self.batt.set_unknown("—")
                 self._sync_ui_mode()
+                if state == "searching" and self.root_stack.get_visible_child_name() == "boot" and self._boot_timer:
+                    pass
+                else:
+                    self._cancel_boot_timer()
+                    self.root_stack.set_visible_child_name("wait")
+                    self.wait_ring.set_state(state)
         elif ev == "progress":
             self.wait_ring.set_progress(a[0])
         elif ev == "battery":

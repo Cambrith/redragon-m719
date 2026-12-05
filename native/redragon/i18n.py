@@ -772,13 +772,22 @@ STRINGS = {
     "set.device.id": {"en": "Identifier", "pt": "Identificação", "zh": "设备标识"},
     "set.device.type": {"en": "type", "pt": "tipo", "zh": "类型"},
     "set.device.batt": {"en": "Battery", "pt": "Bateria", "zh": "电池电量"},
-    "set.device.name": {"en": "Device", "pt": "Dispositivo", "zh": "设备"},
     "set.device.brand": {"en": "Brand", "pt": "Marca", "zh": "品牌"},
     "set.device.line": {"en": "Line", "pt": "Linha", "zh": "产品系列"},
-    "set.device.model_rev": {
-        "en": "Model & revision",
-        "pt": "Modelo e revisão",
-        "zh": "型号与版本",
+    "set.device.hw_rev": {
+        "en": "Hardware revision",
+        "pt": "Revisão de hardware",
+        "zh": "硬件版本",
+    },
+    "set.device.specs_group": {
+        "en": "Technical specifications",
+        "pt": "Especificações técnicas",
+        "zh": "技术规格",
+    },
+    "set.device.specs_group_sub": {
+        "en": "Revision V2, connection modes, charging, and shortcuts",
+        "pt": "Revisão V2, modos de conexão, carregamento e atalhos",
+        "zh": "V2 版本、连接方式、充电规格与硬件快捷键",
     },
     "set.device.modes": {
         "en": "Supported modes",
@@ -786,9 +795,9 @@ STRINGS = {
         "zh": "支持连接方式",
     },
     "set.device.modes_val": {
-        "en": "2.4 GHz  ·  Bluetooth 5.1  ·  USB-C",
-        "pt": "2,4 GHz  ·  Bluetooth 5.1  ·  USB-C",
-        "zh": "2.4 GHz  ·  蓝牙 5.1  ·  USB-C",
+        "en": "2.4 GHz, Bluetooth 5.1, and USB-C",
+        "pt": "2,4 GHz, Bluetooth 5.1 e USB-C",
+        "zh": "2.4 GHz、蓝牙 5.1、USB-C",
     },
     "set.device.buttons": {
         "en": "Programmable buttons",
@@ -811,9 +820,9 @@ STRINGS = {
         "zh": "尺寸与重量",
     },
     "set.device.specs_val": {
-        "en": "117 × 64 × 39 mm  ·  91 ± 10 g",
-        "pt": "117 × 64 × 39 mm  ·  91 ± 10 g",
-        "zh": "117 × 64 × 39 mm  ·  91 ± 10 g",
+        "en": "117 × 64 × 39 mm, 91 ± 10 g",
+        "pt": "117 × 64 × 39 mm, 91 ± 10 g",
+        "zh": "117 × 64 × 39 mm，91 ± 10 g",
     },
     "set.device.shortcuts": {
         "en": "Hardware shortcuts",
@@ -821,9 +830,9 @@ STRINGS = {
         "zh": "硬件快捷键",
     },
     "set.device.shortcuts_val": {
-        "en": "Wheel + Forward (Hz)  ·  Wheel + Back (RGB)  ·  BT PAIR (3 s)",
-        "pt": "Roda + Avançar (Hz)  ·  Roda + Voltar (RGB)  ·  BT PAIR (3 s)",
-        "zh": "滚轮 + 前进键 (Hz)  ·  滚轮 + 后退键 (RGB)  ·  BT PAIR（长按 3 秒）",
+        "en": "Wheel + Forward (Hz), Wheel + Back (RGB), BT PAIR (3 s)",
+        "pt": "Roda + Avançar (Hz), Roda + Voltar (RGB), BT PAIR (3 s)",
+        "zh": "滚轮 + 前进键 (Hz)、滚轮 + 后退键 (RGB)、BT PAIR（长按 3 秒）",
     },
     "set.device.serial": {
         "en": "Serial number",
@@ -846,14 +855,14 @@ STRINGS = {
         "zh": "产地",
     },
     "set.device.privacy_hide": {
-        "en": "Hide sensitive identifiers",
-        "pt": "Ocultar dados identificáveis",
-        "zh": "隐藏识别信息",
+        "en": "Hide value",
+        "pt": "Ocultar valor",
+        "zh": "隐藏内容",
     },
     "set.device.privacy_show": {
-        "en": "Show sensitive identifiers",
-        "pt": "Mostrar dados identificáveis",
-        "zh": "显示识别信息",
+        "en": "Show value",
+        "pt": "Mostrar valor",
+        "zh": "显示内容",
     },
 
     "set.sys.title": {"en": "System", "pt": "Sistema", "zh": "系统"},

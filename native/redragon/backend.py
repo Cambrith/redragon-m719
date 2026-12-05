@@ -548,8 +548,18 @@ class Backend:
             m = Mouse(path).open()
             m.pid = pid
             self.mouse, self.vid, self.pid = m, VID, pid
-            # Confere duas vezes rapidamente antes de checar BT ou tela de repouso
-            online = m.online()
+            if pid != 0xF55E:
+                bt = find_bluetooth()
+                if bt is not None:
+                    if m.online(timeout=0.18, retries=1):
+                        online = True
+                    else:
+                        self._enter_bluetooth(bt, keep_flash=False)
+                        return True
+                else:
+                    online = m.online()
+            else:
+                online = m.online()
             if not online and not self._stop:
                 time.sleep(0.25)
                 online = m.online()
