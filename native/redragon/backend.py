@@ -23,7 +23,17 @@ from . import platform_utils
 from .flash import Flash
 from .i18n import tr
 from .profile import validate_raw_flash
-from .protocol import BT_PID, BT_VID, DeviceError, Mouse, VID, find_bluetooth, find_hidraw, has_linux_bluetooth_hidraw
+from .protocol import (
+    BT_PID,
+    BT_VID,
+    DeviceError,
+    Mouse,
+    VID,
+    find_bluetooth,
+    find_hidraw,
+    has_linux_bluetooth_hidraw,
+    read_usb_serial,
+)
 
 BACKUP_DIR = platform_utils.data_dir()
 LAST_FLASH_FILE = os.path.join(BACKUP_DIR, "last-flash.bin")
@@ -200,6 +210,8 @@ class Backend:
         self.long_range = None
         self.vid = None
         self.pid = None
+        self.serial = None
+        self.bt_address = None
         self.autosave = True
         self.q = queue.Queue()
         self._stop = False
@@ -353,6 +365,8 @@ class Backend:
         self.conn_mode = None
         self.vid = None
         self.pid = None
+        self.serial = None
+        self.bt_address = None
         self.version = None
         self.cidmid = None
         self.long_range = None
@@ -369,6 +383,8 @@ class Backend:
         self.conn_mode = None
         self.vid = None
         self.pid = None
+        self.serial = None
+        self.bt_address = None
         self.version = None
         self.cidmid = None
         self.long_range = None
@@ -414,6 +430,8 @@ class Backend:
         self.conn_mode = "bluetooth"
         self.vid = bt_info.vid
         self.pid = bt_info.pid
+        self.serial = None
+        self.bt_address = (bt_info.address or "").strip() or None
         self.version = None
         self.cidmid = None
         self.long_range = None
@@ -438,6 +456,8 @@ class Backend:
         )
         self.mouse, self.vid, self.pid = m, VID, pid
         self.conn_mode = "usb" if pid == 0xF55E else "dongle"
+        self.bt_address = None
+        self.serial = read_usb_serial(getattr(m, "path", None))
         self._set_state("reading", tr("wait.reading.sub"))
         try:
             m.set_pc_driver_status(True)
@@ -740,6 +760,8 @@ class Backend:
                 pass
         self.mouse, self.vid, self.pid = m, VID, new_pid
         self.conn_mode = "usb" if new_pid == 0xF55E else "dongle"
+        self.bt_address = None
+        self.serial = read_usb_serial(getattr(m, "path", None))
         self._sleep_misses = 0
         self._batt_tracker.reset()
         try:

@@ -14,7 +14,7 @@ from gi.repository import Adw, Gdk, GLib, Gtk, Pango  # noqa: E402
 
 from . import i18n
 from .i18n import tr
-from .protocol import MODEL_NAME
+from .protocol import MODEL_DISPLAY, MODEL_NAME
 
 RES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "res")
 RED = "#ff0400"
@@ -151,6 +151,9 @@ levelbar block.empty {{ background: #34343c; }}
 .conn-chip {{ border-radius: 8px; padding: 4px 6px; min-width: 34px; min-height: 30px;
     background: transparent; border: none; }}
 .conn-chip:hover {{ background: alpha(#ffffff, .08); }}
+.privacy-btn {{ border-radius: 8px; padding: 3px 6px; min-width: 28px; min-height: 26px;
+    background: transparent; border: none; }}
+.privacy-btn:hover {{ background: alpha(#ffffff, .08); }}
 .floating-notice {{ background: #22222a; border: 1px solid alpha(#ffffff, .12);
     border-radius: 14px; padding: 13px 15px;
     box-shadow: 0 10px 28px alpha(#000000, .55); }}
@@ -1082,7 +1085,7 @@ class MousePhoto(Gtk.Box):
         tag = Gtk.Label(label=tr("buttons.layout_tag"), xalign=0)
         tag.add_css_class("layout-tag")
         tag.set_hexpand(True)
-        model_lbl = Gtk.Label(label=MODEL_NAME, xalign=1)
+        model_lbl = Gtk.Label(label=MODEL_DISPLAY, xalign=1)
         model_lbl.add_css_class("mouse-model-tag")
         model_lbl.set_ellipsize(Pango.EllipsizeMode.END)
         top_tags.append(tag)
@@ -2003,3 +2006,77 @@ class ConnChip(Gtk.Button):
             cr.close_path()
             cr.set_source_rgba(0.72, 0.73, 0.78, 0.96)
             cr.fill()
+
+
+class PrivacyToggleButton(Gtk.ToggleButton):
+    """Botão vetorial minimalista (olho aberto/oculto) para mascarar identificadores na tela."""
+
+    def __init__(self, hidden=False, on_toggle=None):
+        super().__init__()
+        self.add_css_class("flat")
+        self.add_css_class("privacy-btn")
+        self.set_valign(Gtk.Align.CENTER)
+        self.set_cursor_from_name("pointer")
+        self._on_toggle = on_toggle
+        self._suppress = True
+
+        self.area = Gtk.DrawingArea()
+        self.area.set_content_width(20)
+        self.area.set_content_height(18)
+        self.area.set_valign(Gtk.Align.CENTER)
+        self.area.set_draw_func(self._draw)
+        self.set_child(self.area)
+
+        self.set_active(bool(hidden))
+        self._sync_tip()
+        self._suppress = False
+        self.connect("toggled", self._toggled)
+
+    def _sync_tip(self):
+        self.set_tooltip_text(tr("set.device.privacy_show" if self.get_active() else "set.device.privacy_hide"))
+
+    def _toggled(self, *_):
+        self._sync_tip()
+        self.area.queue_draw()
+        if not self._suppress and self._on_toggle is not None:
+            self._on_toggle(self.get_active())
+
+    def _draw(self, _area, cr, w, h):
+        cx, cy = w * 0.5, h * 0.5
+        hidden = self.get_active()
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_line_join(cairo.LINE_JOIN_ROUND)
+        cr.set_line_width(1.55)
+        if hidden:
+            cr.set_source_rgba(0.62, 0.63, 0.70, 0.92)
+        else:
+            cr.set_source_rgba(0.84, 0.85, 0.90, 0.96)
+
+        # Contorno do olho (duas curvas simétricas)
+        cr.move_to(cx - 7.6, cy)
+        cr.curve_to(cx - 3.6, cy - 5.2, cx + 3.6, cy - 5.2, cx + 7.6, cy)
+        cr.curve_to(cx + 3.6, cy + 5.2, cx - 3.6, cy + 5.2, cx - 7.6, cy)
+        cr.close_path()
+        cr.stroke()
+
+        # Pupila central
+        cr.new_sub_path()
+        cr.arc(cx, cy, 2.25, 0, math.tau)
+        if hidden:
+            cr.stroke()
+        else:
+            cr.fill()
+
+        # Traço diagonal quando oculto
+        if hidden:
+            cr.set_line_width(2.7)
+            cr.set_source_rgba(0.08, 0.08, 0.11, 0.95)
+            cr.move_to(cx - 6.4, cy + 5.8)
+            cr.line_to(cx + 6.4, cy - 5.8)
+            cr.stroke()
+
+            cr.set_line_width(1.65)
+            cr.set_source_rgba(0.95, 0.74, 0.34, 0.98)
+            cr.move_to(cx - 6.4, cy + 5.8)
+            cr.line_to(cx + 6.4, cy - 5.8)
+            cr.stroke()

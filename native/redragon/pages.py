@@ -1,4 +1,5 @@
 """Telas do configurador: Botoes, Sensor, Macros, Luz e Ajustes."""
+import json
 import os
 
 import gi
@@ -10,7 +11,14 @@ from gi.repository import Adw, GLib, Gtk  # noqa: E402
 from . import i18n, keys, platform_utils, profile, widgets as W
 from .flash import DPIStage, KeyFn, Macro, MacroEvent, N_MACROS, Shortcut
 from .i18n import tr
-from .protocol import BT_PID, MODEL_NAME
+from .protocol import (
+    BRAND_NAME,
+    BT_PID,
+    HARDWARE_REV,
+    MODEL_CODE,
+    MODEL_DISPLAY,
+    PRODUCT_LINE,
+)
 from .widgets import (action_button, combo_row, group, scale_row, set_combo, set_scale, set_spin,
                       set_switch, spin_row, switch_row)
 
@@ -43,6 +51,23 @@ PHYS_SPEC = [
     (7, 9, 191, 113, "phys.7"),
     (8, 10, 227, 89, "phys.8"),
 ]
+
+
+def _load_local_device_info() -> dict:
+    path = os.path.join(platform_utils.config_dir(), "device-local.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _mask_bullets(text: str) -> str:
+    parts = [p.strip() for p in str(text).split("·") if p.strip()]
+    if len(parts) > 1:
+        return "  ·  ".join("•" * max(6, min(12, len(p))) for p in parts)
+    return "•" * max(8, min(18, len(str(text).strip())))
 
 
 def phys_buttons():
@@ -1484,11 +1509,53 @@ class SettingPage(Page):
         left.append(self.g_wireless)
 
         # ---- coluna direita: dispositivo, sistema e backup
+        self._local_dev = _load_local_device_info()
+        self._privacy_mask = bool(ctx.win.settings.get("privacy_mask", False))
         self.g_device = group(tr("set.device.title"))
-        self.r_model = Adw.ActionRow(title=tr("set.device.model"), subtitle=MODEL_NAME)
+        self.btn_privacy = W.PrivacyToggleButton(hidden=self._privacy_mask, on_toggle=self._toggle_privacy)
+        self.g_device.set_header_suffix(self.btn_privacy)
+
+        self.r_device = Adw.ExpanderRow(
+            title=tr("set.device.name"),
+            subtitle=f"{MODEL_DISPLAY}  ·  {MODEL_CODE} ({HARDWARE_REV})",
+        )
+        for k_title, val in (
+            ("set.device.brand", BRAND_NAME),
+            ("set.device.line", PRODUCT_LINE),
+            ("set.device.model_rev", f"{MODEL_CODE}  ·  {HARDWARE_REV}"),
+            ("set.device.modes", tr("set.device.modes_val")),
+            ("set.device.buttons", "8"),
+            ("set.device.charging", tr("set.device.charging_val")),
+            ("set.device.specs", tr("set.device.specs_val")),
+            ("set.device.shortcuts", tr("set.device.shortcuts_val")),
+        ):
+            self.r_device.add_row(Adw.ActionRow(title=tr(k_title), subtitle=val))
+
+        local_rating = str(self._local_dev.get("rating") or "").strip()
+        if local_rating:
+            self.r_device.add_row(Adw.ActionRow(title=tr("set.device.rating"), subtitle=local_rating))
+
+        cert_parts = []
+        if self._local_dev.get("fcc_id"):
+            cert_parts.append(f"FCC {str(self._local_dev['fcc_id']).strip()}")
+        if self._local_dev.get("ic_id"):
+            cert_parts.append(f"IC {str(self._local_dev['ic_id']).strip()}")
+        if self._local_dev.get("anatel"):
+            cert_parts.append(f"Anatel {str(self._local_dev['anatel']).strip()}")
+        self._local_certs_val = "  ·  ".join(cert_parts) if cert_parts else None
+        self.r_local_certs = None
+        if self._local_certs_val:
+            self.r_local_certs = Adw.ActionRow(title=tr("set.device.certifications"), subtitle=self._local_certs_val)
+            self.r_device.add_row(self.r_local_certs)
+
+        local_origin = str(self._local_dev.get("origin") or "").strip()
+        if local_origin:
+            self.r_device.add_row(Adw.ActionRow(title=tr("set.device.origin"), subtitle=local_origin))
+
         self.r_conn = Adw.ActionRow(title=tr("set.device.conn"))
         self.r_fw = Adw.ActionRow(title=tr("set.device.fw"))
         self.r_id = Adw.ActionRow(title=tr("set.device.id"))
+        self.r_serial = Adw.ActionRow(title=tr("set.device.serial"))
         self.r_batt = Adw.ActionRow(title=tr("set.device.batt"))
         self.bar = Gtk.LevelBar.new_for_interval(0, 100)
         self.bar.set_min_value(0)
@@ -1496,7 +1563,7 @@ class SettingPage(Page):
         self.bar.set_size_request(140, 8)
         self.bar.set_valign(Gtk.Align.CENTER)
         self.r_batt.add_suffix(self.bar)
-        for r in (self.r_model, self.r_conn, self.r_fw, self.r_id, self.r_batt):
+        for r in (self.r_device, self.r_conn, self.r_fw, self.r_id, self.r_serial, self.r_batt):
             self.g_device.add(r)
         right.append(self.g_device)
 
@@ -1593,12 +1660,27 @@ class SettingPage(Page):
             id_parts.append(f"{bus_tag} {b.vid:04X}:{b.pid:04X}")
         elif b.pid is not None:
             id_parts.append(f"PID {b.pid:04X}")
+        if mode == "bluetooth" and getattr(b, "bt_address", None):
+            id_parts.append(b.bt_address)
         if b.cidmid:
             id_parts.append(f"CID {b.cidmid[0]}  MID {b.cidmid[1]}  {tr('set.device.type')} {b.cidmid[2]}")
         self.r_id.set_visible(bool(id_parts))
         if id_parts:
-            self.r_id.set_subtitle("  ·  ".join(id_parts))
-        self.r_model.set_visible(bool(has_conn or has_fw or id_parts))
+            raw_id = "  ·  ".join(id_parts)
+            self.r_id.set_subtitle(_mask_bullets(raw_id) if self._privacy_mask else raw_id)
+
+        serial_val = getattr(b, "serial", None) or (str(self._local_dev.get("serial") or "").strip() or None)
+        self.r_serial.set_visible(bool(serial_val))
+        if serial_val:
+            self.r_serial.set_subtitle(_mask_bullets(serial_val) if self._privacy_mask else serial_val)
+
+        if self.r_local_certs is not None and self._local_certs_val:
+            self.r_local_certs.set_subtitle(
+                _mask_bullets(self._local_certs_val) if self._privacy_mask else self._local_certs_val
+            )
+
+        self.r_device.set_visible(bool(has_conn or has_fw or id_parts or serial_val))
+        self.btn_privacy.set_visible(bool(id_parts or serial_val or self.r_local_certs))
 
         has_batt = b.battery is not None
         self.r_batt.set_visible(has_batt)
@@ -1627,6 +1709,12 @@ class SettingPage(Page):
     def sw_auto_state(self):
         if self.sw_auto is not None:
             set_switch(self.sw_auto, platform_utils.autostart_enabled())
+
+    def _toggle_privacy(self, hidden: bool):
+        self._privacy_mask = bool(hidden)
+        self.ctx.win.settings["privacy_mask"] = self._privacy_mask
+        self.ctx.win.save_prefs()
+        self.refresh_info()
 
     def _lang(self, i):
         if self.loading or i >= len(i18n.LANGUAGES):

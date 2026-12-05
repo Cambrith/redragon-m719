@@ -23,7 +23,12 @@ VID = 0x3554
 PIDS = (0xF5D5, 0xF55E)  # receptor sem fio, mouse por cabo USB-C
 BT_VID = 0x25A7
 BT_PID = 0xFA67          # BT5.1 Mouse (BLE HID / HOGP)
-MODEL_NAME = "Redragon Invader Pro M719RGB-PRO V2"
+BRAND_NAME = "Redragon"
+PRODUCT_LINE = "Invader Pro"
+MODEL_CODE = "M719RGB-PRO"
+HARDWARE_REV = "V2"
+MODEL_DISPLAY = f"{BRAND_NAME} {PRODUCT_LINE}"
+MODEL_NAME = f"{BRAND_NAME} {PRODUCT_LINE} {MODEL_CODE} {HARDWARE_REV}"
 VENDOR_USAGE_PAGE = 0xFF02
 REPORT_ID = 0x08
 FLASH_SIZE = 0x1B00
@@ -142,6 +147,47 @@ def find_hidraw(platform_override=None, hid_mod=None):
         if path or _import_hidapi() is None:
             return path, pid
     return _find_hidapi_device(hid_mod=hid_mod)
+
+
+def read_usb_serial(hidraw_path, platform_override=None, hid_mod=None):
+    """Lê o número de série USB real do dispositivo conectado, se exposto pelo hardware/SO."""
+    plat = platform_override if platform_override is not None else sys.platform
+    if plat.startswith("linux") and isinstance(hidraw_path, str) and hidraw_path.startswith("/dev/hidraw"):
+        try:
+            cur = os.path.realpath(f"/sys/class/hidraw/{os.path.basename(hidraw_path)}/device")
+            for _ in range(6):
+                sp = os.path.join(cur, "serial")
+                if os.path.isfile(sp):
+                    with open(sp, encoding="utf-8", errors="ignore") as fh:
+                        val = fh.read().strip()
+                    if val:
+                        return val
+                parent = os.path.dirname(cur)
+                if parent == cur:
+                    break
+                cur = parent
+        except OSError:
+            return None
+        return None
+    if hid_mod is None:
+        hid_mod = _import_hidapi()
+    if hid_mod is None or not hidraw_path:
+        return None
+    try:
+        try:
+            entries = list(hid_mod.enumerate(VID, 0))
+        except TypeError:
+            entries = []
+            for pid in PIDS:
+                entries.extend(hid_mod.enumerate(VID, pid))
+        for e in entries:
+            if e.get("path") == hidraw_path:
+                val = (e.get("serial_number") or "").strip()
+                if val:
+                    return val
+    except Exception:
+        return None
+    return None
 
 
 find_device = find_hidraw

@@ -772,6 +772,89 @@ STRINGS = {
     "set.device.id": {"en": "Identifier", "pt": "Identificação", "zh": "设备标识"},
     "set.device.type": {"en": "type", "pt": "tipo", "zh": "类型"},
     "set.device.batt": {"en": "Battery", "pt": "Bateria", "zh": "电池电量"},
+    "set.device.name": {"en": "Device", "pt": "Dispositivo", "zh": "设备"},
+    "set.device.brand": {"en": "Brand", "pt": "Marca", "zh": "品牌"},
+    "set.device.line": {"en": "Line", "pt": "Linha", "zh": "产品系列"},
+    "set.device.model_rev": {
+        "en": "Model & revision",
+        "pt": "Modelo e revisão",
+        "zh": "型号与版本",
+    },
+    "set.device.modes": {
+        "en": "Supported modes",
+        "pt": "Modos de conexão",
+        "zh": "支持连接方式",
+    },
+    "set.device.modes_val": {
+        "en": "2.4 GHz  ·  Bluetooth 5.1  ·  USB-C",
+        "pt": "2,4 GHz  ·  Bluetooth 5.1  ·  USB-C",
+        "zh": "2.4 GHz  ·  蓝牙 5.1  ·  USB-C",
+    },
+    "set.device.buttons": {
+        "en": "Programmable buttons",
+        "pt": "Botões programáveis",
+        "zh": "可编程按键",
+    },
+    "set.device.charging": {
+        "en": "Recommended charging",
+        "pt": "Carregamento recomendado",
+        "zh": "建议充电规格",
+    },
+    "set.device.charging_val": {
+        "en": "5 V ⎓ max. 1 A (no fast chargers)",
+        "pt": "5 V ⎓ máx. 1 A (sem carregador rápido)",
+        "zh": "5 V ⎓ 最大 1 A（请勿使用快充）",
+    },
+    "set.device.specs": {
+        "en": "Dimensions & weight",
+        "pt": "Dimensões e peso",
+        "zh": "尺寸与重量",
+    },
+    "set.device.specs_val": {
+        "en": "117 × 64 × 39 mm  ·  91 ± 10 g",
+        "pt": "117 × 64 × 39 mm  ·  91 ± 10 g",
+        "zh": "117 × 64 × 39 mm  ·  91 ± 10 g",
+    },
+    "set.device.shortcuts": {
+        "en": "Hardware shortcuts",
+        "pt": "Atalhos físicos",
+        "zh": "硬件快捷键",
+    },
+    "set.device.shortcuts_val": {
+        "en": "Wheel + Forward (Hz)  ·  Wheel + Back (RGB)  ·  BT PAIR (3 s)",
+        "pt": "Roda + Avançar (Hz)  ·  Roda + Voltar (RGB)  ·  BT PAIR (3 s)",
+        "zh": "滚轮 + 前进键 (Hz)  ·  滚轮 + 后退键 (RGB)  ·  BT PAIR（长按 3 秒）",
+    },
+    "set.device.serial": {
+        "en": "Serial number",
+        "pt": "Número de série",
+        "zh": "序列号",
+    },
+    "set.device.rating": {
+        "en": "Electrical rating",
+        "pt": "Especificação elétrica",
+        "zh": "额定电源",
+    },
+    "set.device.certifications": {
+        "en": "Certifications",
+        "pt": "Certificações",
+        "zh": "认证信息",
+    },
+    "set.device.origin": {
+        "en": "Origin",
+        "pt": "Origem",
+        "zh": "产地",
+    },
+    "set.device.privacy_hide": {
+        "en": "Hide sensitive identifiers",
+        "pt": "Ocultar dados identificáveis",
+        "zh": "隐藏识别信息",
+    },
+    "set.device.privacy_show": {
+        "en": "Show sensitive identifiers",
+        "pt": "Mostrar dados identificáveis",
+        "zh": "显示识别信息",
+    },
 
     "set.sys.title": {"en": "System", "pt": "Sistema", "zh": "系统"},
     "set.sys.lang": {"en": "Language", "pt": "Idioma", "zh": "界面语言"},
