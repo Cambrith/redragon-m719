@@ -1525,6 +1525,7 @@ class SettingPage(Page):
         self.r_brand = Adw.ActionRow(title=tr("set.device.brand"), subtitle=BRAND_NAME)
         self.r_line = Adw.ActionRow(title=tr("set.device.line"), subtitle=PRODUCT_LINE)
         self.r_model = Adw.ActionRow(title=tr("set.device.model"), subtitle=MODEL_CODE)
+        self.r_version = Adw.ActionRow(title=tr("set.device.version"), subtitle=HARDWARE_REV)
         self.r_conn = Adw.ActionRow(title=tr("set.device.conn"))
         self.r_fw = Adw.ActionRow(title=tr("set.device.fw"))
 
@@ -1555,7 +1556,6 @@ class SettingPage(Page):
             subtitle=tr("set.device.specs_group_sub"),
         )
         for k_title, val in (
-            ("set.device.hw_rev", HARDWARE_REV),
             ("set.device.modes", tr("set.device.modes_val")),
             ("set.device.buttons", "8"),
             ("set.device.charging", tr("set.device.charging_val")),
@@ -1595,6 +1595,7 @@ class SettingPage(Page):
             self.r_brand,
             self.r_line,
             self.r_model,
+            self.r_version,
             self.r_conn,
             self.r_fw,
             self.r_id,
@@ -1731,7 +1732,7 @@ class SettingPage(Page):
             )
 
         has_dev = bool(has_conn or has_fw or id_parts or serial_val)
-        for row in (self.r_brand, self.r_line, self.r_model, self.r_specs):
+        for row in (self.r_brand, self.r_line, self.r_model, self.r_version, self.r_specs):
             row.set_visible(has_dev)
 
         has_batt = b.battery is not None

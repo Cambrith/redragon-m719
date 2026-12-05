@@ -794,20 +794,16 @@ STRINGS = {
     "set.device.batt": {"en": "Battery", "pt": "Bateria", "zh": "电池电量"},
     "set.device.brand": {"en": "Brand", "pt": "Marca", "zh": "品牌"},
     "set.device.line": {"en": "Line", "pt": "Linha", "zh": "产品系列"},
-    "set.device.hw_rev": {
-        "en": "Hardware revision",
-        "pt": "Revisão de hardware",
-        "zh": "硬件版本",
-    },
+    "set.device.version": {"en": "Version", "pt": "Versão", "zh": "版本"},
     "set.device.specs_group": {
         "en": "Technical specifications",
         "pt": "Especificações técnicas",
         "zh": "技术规格",
     },
     "set.device.specs_group_sub": {
-        "en": "Revision V2, connection modes, charging, and shortcuts",
-        "pt": "Revisão V2, modos de conexão, carregamento e atalhos",
-        "zh": "V2 版本、连接方式、充电规格与硬件快捷键",
+        "en": "Connection modes, buttons, charging, and shortcuts",
+        "pt": "Modos de conexão, botões, carregamento e atalhos",
+        "zh": "连接方式、按键、充电规格与硬件快捷键",
     },
     "set.device.modes": {
         "en": "Supported modes",
