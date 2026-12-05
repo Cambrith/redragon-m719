@@ -139,11 +139,6 @@ STRINGS = {
         "pt": "Movimente o mouse, clique em qualquer botão ou verifique a chave liga/desliga para retomar a sincronização.",
         "zh": "请移动鼠标、点击任意按键或检查底部电源开关以恢复实时同步。",
     },
-    "notice.bt.hint": {
-        "en": "Tip: click the Bluetooth icon in the top bar anytime to reopen this notice.",
-        "pt": "Dica: clique no ícone de Bluetooth na barra superior para rever este aviso.",
-        "zh": "提示：随时点击顶部栏的蓝牙图标可重新查看此提示。",
-    },
     "chip.tip.click_details": {
         "en": "Click to view details",
         "pt": "Clique para ver detalhes",

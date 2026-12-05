@@ -159,7 +159,6 @@ levelbar block.empty {{ background: #34343c; }}
 .floating-notice.notice-ok {{ border-color: alpha(#3fd47c, .50); }}
 .floating-notice-title {{ font-weight: 700; font-size: 13px; color: #f4f4f8; }}
 .floating-notice-body {{ font-size: 12px; color: #a8a8b6; }}
-.floating-notice-hint {{ font-size: 11px; color: #78788a; padding-top: 2px; }}
 """
 
 
@@ -1731,13 +1730,6 @@ class FloatingNotice(Gtk.Revealer):
         self.body_lbl.set_max_width_chars(42)
         self.card.append(self.body_lbl)
 
-        self.hint_lbl = Gtk.Label(label="", xalign=0)
-        self.hint_lbl.add_css_class("floating-notice-hint")
-        self.hint_lbl.set_wrap(True)
-        self.hint_lbl.set_max_width_chars(44)
-        self.hint_lbl.set_visible(False)
-        self.card.append(self.hint_lbl)
-
         self.act_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self.act_row.set_halign(Gtk.Align.END)
         self.act_btn = Gtk.Button(label="")
@@ -1792,7 +1784,7 @@ class FloatingNotice(Gtk.Revealer):
         if cb is not None:
             cb()
 
-    def show_notice(self, title, body, kind="bt", duration_ms=6500, action_label=None, on_action=None, hint=None):
+    def show_notice(self, title, body, kind="bt", duration_ms=6500, action_label=None, on_action=None):
         while (c := self.ico_box.get_first_child()) is not None:
             self.ico_box.remove(c)
         if kind == "bt":
@@ -1809,11 +1801,6 @@ class FloatingNotice(Gtk.Revealer):
         self.close_btn.set_tooltip_text(tr("notice.close"))
         self.title_lbl.set_text(title)
         self.body_lbl.set_text(body)
-        if hint:
-            self.hint_lbl.set_text(hint)
-            self.hint_lbl.set_visible(True)
-        else:
-            self.hint_lbl.set_visible(False)
         self._on_action = on_action
         if action_label and on_action is not None:
             self.act_btn.set_label(action_label)

@@ -639,23 +639,6 @@ class MainWindow(Adw.ApplicationWindow):
                     self.refresh_pages(full=True)
                     if self.backend.flash is None and self.active_tab != 4:
                         self.ctx.select_tab(4)
-                    if prev_state != "bluetooth":
-                        if self.backend.flash is not None:
-                            self.notice.show_notice(
-                                tr("notice.bt.title"),
-                                tr("notice.bt.body"),
-                                kind="bt",
-                                duration_ms=8000,
-                                hint=tr("notice.bt.hint"),
-                            )
-                        else:
-                            self.notice.show_notice(
-                                tr("notice.bt_nocache.title"),
-                                tr("notice.bt_nocache.body"),
-                                kind="bt",
-                                duration_ms=8500,
-                                hint=tr("notice.bt.hint"),
-                            )
                 elif prev_state in ("asleep", "bluetooth"):
                     self.notice.dismiss()
                 self._sync_ui_mode()
