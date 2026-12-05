@@ -148,7 +148,7 @@ levelbar.batt-bad block.filled {{ background: #ff3b36; }}
 levelbar block.empty {{ background: #34343c; }}
 
 /* Minimalist connection indicator & floating bottom-right notice */
-.conn-chip {{ border-radius: 8px; padding: 4px 6px; min-width: 28px; min-height: 28px;
+.conn-chip {{ border-radius: 8px; padding: 4px 6px; min-width: 34px; min-height: 30px;
     background: transparent; border: none; }}
 .conn-chip:hover {{ background: alpha(#ffffff, .08); }}
 .floating-notice {{ background: #22222a; border: 1px solid alpha(#ffffff, .12);
@@ -1887,8 +1887,8 @@ class ConnChip(Gtk.Button):
         self._on_click = on_click
 
         self.area = Gtk.DrawingArea()
-        self.area.set_content_width(20)
-        self.area.set_content_height(18)
+        self.area.set_content_width(26)
+        self.area.set_content_height(22)
         self.area.set_valign(Gtk.Align.CENTER)
         self.area.set_draw_func(self._draw)
         self.set_child(self.area)
@@ -1925,12 +1925,12 @@ class ConnChip(Gtk.Button):
         cr.set_line_join(cairo.LINE_JOIN_ROUND)
 
         if self._mode == "bluetooth":
-            # Runa vetorial Bluetooth minimalista
-            bx = cx - (1.0 if self._has_staged else 0.0)
-            dx = 3.3
-            dy = 5.6
-            my = 2.8
-            cr.set_line_width(1.6)
+            # Runa vetorial Bluetooth nítida e proporcional à bateria
+            bx = cx - (1.4 if self._has_staged else 0.0)
+            dx = 4.4
+            dy = 7.4
+            my = 3.7
+            cr.set_line_width(1.9)
             cr.set_source_rgb(0.45, 0.69, 1.0)
             cr.move_to(bx - dx * 0.85, cy - my)
             cr.line_to(bx + dx, cy + my)
@@ -1941,45 +1941,59 @@ class ConnChip(Gtk.Button):
             cr.stroke()
 
             if self._has_staged:
-                dot_x, dot_y = w - 3.6, 3.6
+                dot_x, dot_y = w - 3.8, 3.8
                 cr.new_sub_path()
-                cr.arc(dot_x, dot_y, 3.2, 0, math.tau)
+                cr.arc(dot_x, dot_y, 3.6, 0, math.tau)
                 cr.set_source_rgba(0.05, 0.05, 0.07, 0.95)
                 cr.fill()
                 cr.new_sub_path()
-                cr.arc(dot_x, dot_y, 2.2, 0, math.tau)
+                cr.arc(dot_x, dot_y, 2.6, 0, math.tau)
                 cr.set_source_rgb(1.0, 0.76, 0.28)
                 cr.fill()
 
         elif self._mode == "dongle":
-            # Ondas sem fio 2,4 GHz discretas
-            ox, oy = cx - 1.5, cy + 4.0
+            # Sinal sem fio simétrico 2,4 GHz ((●))
+            cr.set_source_rgba(0.77, 0.78, 0.82, 0.96)
             cr.new_sub_path()
-            cr.arc(ox, oy, 1.5, 0, math.tau)
-            cr.set_source_rgba(0.68, 0.69, 0.76, 0.95)
+            cr.arc(cx, cy, 1.8, 0, math.tau)
             cr.fill()
-            cr.set_line_width(1.45)
-            for rad in (4.5, 7.8):
+            cr.set_line_width(1.65)
+            for rad in (5.0, 8.4):
                 cr.new_sub_path()
-                cr.arc(ox, oy, rad, -math.pi * 0.45, 0.05)
+                cr.arc(cx, cy, rad, -0.35 * math.pi, 0.35 * math.pi)
+                cr.stroke()
+                cr.new_sub_path()
+                cr.arc(cx, cy, rad, 0.65 * math.pi, 1.35 * math.pi)
                 cr.stroke()
 
         elif self._mode == "usb":
-            # Conector USB minimalista
-            cr.set_source_rgba(0.68, 0.69, 0.76, 0.95)
-            cr.set_line_width(1.4)
-            _rounded_rect(cr, cx - 4.2, cy - 1.8, 8.4, 6.2, 1.6)
+            # Plugue USB vertical minimalista (~17 px de altura)
+            cr.set_source_rgba(0.77, 0.78, 0.82, 0.96)
+            cr.set_line_width(1.6)
+            # Ponta metálica superior + 2 pinos discretos
+            cr.rectangle(cx - 3.2, cy - 8.4, 6.4, 4.2)
             cr.stroke()
-            cr.rectangle(cx - 2.6, cy - 5.2, 5.2, 3.4)
+            cr.new_sub_path()
+            cr.arc(cx - 1.3, cy - 6.3, 0.75, 0, math.tau)
+            cr.fill()
+            cr.new_sub_path()
+            cr.arc(cx + 1.3, cy - 6.3, 0.75, 0, math.tau)
+            cr.fill()
+            # Corpo arredondado do conector
+            _rounded_rect(cr, cx - 4.8, cy - 4.2, 9.6, 7.6, 2.0)
             cr.stroke()
-            cr.move_to(cx, cy + 4.4)
-            cr.line_to(cx, cy + 7.2)
+            # Colarinho inferior e haste do cabo
+            _rounded_rect(cr, cx - 2.3, cy + 3.4, 4.6, 2.1, 0.8)
+            cr.fill()
+            cr.move_to(cx, cy + 5.5)
+            cr.line_to(cx, cy + 8.6)
             cr.stroke()
 
         elif self._mode == "asleep":
-            # Meia-lua minimalista
-            cr.set_line_width(1.45)
-            cr.set_source_rgba(0.76, 0.76, 0.84, 0.95)
-            cr.new_sub_path()
-            cr.arc(cx, cy, 4.8, -math.pi * 0.25, math.pi * 1.15)
-            cr.stroke()
+            # Lua crescente preenchida (~13 px de diâmetro)
+            cr.new_path()
+            cr.arc(cx - 0.6, cy + 0.4, 6.3, 0.15 * math.pi, 1.45 * math.pi)
+            cr.arc_negative(cx + 2.3, cy - 1.8, 4.9, 1.32 * math.pi, 0.08 * math.pi)
+            cr.close_path()
+            cr.set_source_rgba(0.72, 0.73, 0.78, 0.96)
+            cr.fill()
