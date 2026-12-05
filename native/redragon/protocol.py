@@ -23,6 +23,7 @@ VID = 0x3554
 PIDS = (0xF5D5, 0xF55E)  # receptor sem fio, mouse por cabo USB-C
 BT_VID = 0x25A7
 BT_PID = 0xFA67          # BT5.1 Mouse (BLE HID / HOGP)
+MODEL_NAME = "Redragon Invader Pro M719RGB-PRO V2"
 VENDOR_USAGE_PAGE = 0xFF02
 REPORT_ID = 0x08
 FLASH_SIZE = 0x1B00

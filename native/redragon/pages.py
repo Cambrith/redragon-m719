@@ -10,7 +10,7 @@ from gi.repository import Adw, GLib, Gtk  # noqa: E402
 from . import i18n, keys, platform_utils, profile, widgets as W
 from .flash import DPIStage, KeyFn, Macro, MacroEvent, N_MACROS, Shortcut
 from .i18n import tr
-from .protocol import BT_PID
+from .protocol import BT_PID, MODEL_NAME
 from .widgets import (action_button, combo_row, group, scale_row, set_combo, set_scale, set_spin,
                       set_switch, spin_row, switch_row)
 
@@ -1485,6 +1485,7 @@ class SettingPage(Page):
 
         # ---- coluna direita: dispositivo, sistema e backup
         self.g_device = group(tr("set.device.title"))
+        self.r_model = Adw.ActionRow(title=tr("set.device.model"), subtitle=MODEL_NAME)
         self.r_conn = Adw.ActionRow(title=tr("set.device.conn"))
         self.r_fw = Adw.ActionRow(title=tr("set.device.fw"))
         self.r_id = Adw.ActionRow(title=tr("set.device.id"))
@@ -1495,7 +1496,7 @@ class SettingPage(Page):
         self.bar.set_size_request(140, 8)
         self.bar.set_valign(Gtk.Align.CENTER)
         self.r_batt.add_suffix(self.bar)
-        for r in (self.r_conn, self.r_fw, self.r_id, self.r_batt):
+        for r in (self.r_model, self.r_conn, self.r_fw, self.r_id, self.r_batt):
             self.g_device.add(r)
         right.append(self.g_device)
 
@@ -1597,6 +1598,7 @@ class SettingPage(Page):
         self.r_id.set_visible(bool(id_parts))
         if id_parts:
             self.r_id.set_subtitle("  ·  ".join(id_parts))
+        self.r_model.set_visible(bool(has_conn or has_fw or id_parts))
 
         has_batt = b.battery is not None
         self.r_batt.set_visible(has_batt)

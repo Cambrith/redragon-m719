@@ -86,6 +86,60 @@ STRINGS = {
         "pt": "Alteração na fila — será gravada ao conectar via 2,4 GHz ou cabo USB-C.",
         "zh": "修改已加入队列 — 切换至 2.4 GHz 或 USB-C 后将自动写入。",
     },
+    "pill.bt": {"en": "Bluetooth", "pt": "Bluetooth", "zh": "蓝牙"},
+    "pill.bt_queue": {"en": "BT · Pending", "pt": "BT · Fila", "zh": "蓝牙 · 待同步"},
+    "pill.asleep": {"en": "Sleeping", "pt": "Repouso", "zh": "休眠中"},
+    "notice.bt.title": {
+        "en": "Bluetooth 5.1 mode",
+        "pt": "Modo Bluetooth 5.1",
+        "zh": "蓝牙 5.1 模式",
+    },
+    "notice.bt.body": {
+        "en": "Firmware does not write over Bluetooth. Edits stay queued and apply automatically when switching to 2.4 GHz or USB-C.",
+        "pt": "O firmware não grava por Bluetooth. Suas alterações ficam salvas na fila e são aplicadas automaticamente ao mudar para 2,4 GHz ou cabo USB-C.",
+        "zh": "固件不支持通过蓝牙写入。您的修改将保存在队列中，切换至 2.4 GHz 或 USB-C 后自动写入鼠标。",
+    },
+    "notice.bt_nocache.title": {
+        "en": "Bluetooth 5.1 connected",
+        "pt": "Bluetooth 5.1 conectado",
+        "zh": "已连接蓝牙 5.1",
+    },
+    "notice.bt_nocache.body": {
+        "en": "Connect once via 2.4 GHz or USB-C to load onboard memory and enable queued editing.",
+        "pt": "Conecte uma vez por 2,4 GHz ou cabo USB-C para ler a memória interna e liberar a edição em fila.",
+        "zh": "请先通过 2.4 GHz 或 USB-C 连接一次，读取板载内存后即可启用蓝牙队列编辑。",
+    },
+    "notice.bt_queued.title": {
+        "en": "Change added to queue",
+        "pt": "Alteração adicionada à fila",
+        "zh": "修改已加入同步队列",
+    },
+    "notice.bt_queued.body": {
+        "en": "Switch to 2.4 GHz or connect the USB-C cable whenever ready to write it to the mouse.",
+        "pt": "Mude para 2,4 GHz ou conecte o cabo USB-C quando quiser gravar automaticamente no mouse.",
+        "zh": "准备就绪后切换至 2.4 GHz 或连接 USB-C 数据线即可自动写入鼠标。",
+    },
+    "notice.bt_synced.title": {
+        "en": "Queue synced to mouse",
+        "pt": "Fila gravada no mouse",
+        "zh": "队列已同步至鼠标",
+    },
+    "notice.bt_synced.body": {
+        "en": "All changes prepared in Bluetooth mode were written and verified.",
+        "pt": "Todas as alterações preparadas no modo Bluetooth foram gravadas com sucesso.",
+        "zh": "在蓝牙模式下准备的所有修改均已成功写入并校验完成。",
+    },
+    "notice.asleep.title": {
+        "en": "Mouse in sleep mode",
+        "pt": "Mouse em repouso",
+        "zh": "鼠标处于休眠状态",
+    },
+    "notice.asleep.body": {
+        "en": "Move the mouse or press any button to resume live synchronization.",
+        "pt": "Movimente o mouse ou clique em qualquer botão para retomar a sincronização.",
+        "zh": "移动鼠标或点击任意按键即可恢复实时同步。",
+    },
+    "notice.close": {"en": "Dismiss", "pt": "Fechar", "zh": "关闭"},
     "batt.asleep": {"en": "sleeping", "pt": "em repouso", "zh": "休眠中"},
     "batt.tooltip": {
         "en": "Battery {pct}%  ·  {v}",
@@ -657,6 +711,7 @@ STRINGS = {
     },
 
     "set.device.title": {"en": "Device", "pt": "Dispositivo", "zh": "设备信息"},
+    "set.device.model": {"en": "Model", "pt": "Modelo", "zh": "型号"},
     "set.device.conn": {"en": "Connection", "pt": "Conexão", "zh": "连接方式"},
     "set.device.usb": {
         "en": "USB-C cable (wired)",

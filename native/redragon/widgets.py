@@ -14,6 +14,7 @@ from gi.repository import Adw, Gdk, GLib, Gtk, Pango  # noqa: E402
 
 from . import i18n
 from .i18n import tr
+from .protocol import MODEL_NAME
 
 RES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "res")
 RED = "#ff0400"
@@ -63,6 +64,7 @@ window.layout-compact .rd-tabs button {{ padding: 5px 10px; }}
 .mouse-card {{ background: #1d1d23; border: 1px solid alpha(#ffffff, .07);
     border-radius: 16px; padding: 14px 16px; }}
 .layout-tag {{ font-size: 10.5px; letter-spacing: 1.6px; font-weight: 700; color: #8e8e9a; }}
+.mouse-model-tag {{ font-size: 10.5px; font-weight: 600; color: #7e7e8c; }}
 .mouse-footer {{ border-top: 1px solid alpha(#ffffff, .07); padding-top: 12px; margin-top: 6px; }}
 .mouse-footer-num {{ border-radius: 999px; min-width: 26px; min-height: 26px; font-weight: 800;
     font-size: 12px; background: {RED}; color: #fff; }}
@@ -144,6 +146,26 @@ levelbar.batt-ok block.filled {{ background: #3fd47c; }}
 levelbar.batt-warn block.filled {{ background: #ffc247; }}
 levelbar.batt-bad block.filled {{ background: #ff3b36; }}
 levelbar block.empty {{ background: #34343c; }}
+
+/* Mode pill & floating bottom-right notice */
+.mode-pill {{ border-radius: 999px; padding: 3px 10px; min-height: 24px;
+    font-size: 11.5px; font-weight: 700; }}
+.mode-pill-bt {{ background: alpha(#3b82f6, .16); border: 1px solid alpha(#3b82f6, .38); color: #7cb3ff; }}
+.mode-pill-bt:hover {{ background: alpha(#3b82f6, .24); }}
+.mode-pill-queue {{ background: alpha(#f59e0b, .16); border: 1px solid alpha(#f59e0b, .42); color: #ffd16b; }}
+.mode-pill-queue:hover {{ background: alpha(#f59e0b, .24); }}
+.mode-pill-asleep {{ background: alpha(#9a9aa6, .14); border: 1px solid alpha(#9a9aa6, .28); color: #c4c4d0; }}
+.mode-popover {{ padding: 4px; }}
+.floating-notice {{ background: #22222a; border: 1px solid alpha(#ffffff, .12);
+    border-radius: 14px; padding: 13px 15px;
+    box-shadow: 0 10px 28px alpha(#000000, .55); }}
+.floating-notice.notice-bt {{ border-color: alpha(#3b82f6, .48); }}
+.floating-notice.notice-warn {{ border-color: alpha(#f59e0b, .50); }}
+.floating-notice.notice-ok {{ border-color: alpha(#3fd47c, .50); }}
+.floating-notice-title {{ font-weight: 700; font-size: 13px; color: #f4f4f8; }}
+.floating-notice-body {{ font-size: 12px; color: #a8a8b6; }}
+.notice-ico-warn {{ color: #ffd16b; }}
+.notice-ico-ok {{ color: #67e69b; }}
 """
 
 
@@ -1063,9 +1085,16 @@ class MousePhoto(Gtk.Box):
         self._orig_w = round(self._surf.get_width() * self._surf_scale)
         self._orig_h = round(self._surf.get_height() * self._surf_scale)
 
+        top_tags = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         tag = Gtk.Label(label=tr("buttons.layout_tag"), xalign=0)
         tag.add_css_class("layout-tag")
-        self.append(tag)
+        tag.set_hexpand(True)
+        model_lbl = Gtk.Label(label=MODEL_NAME, xalign=1)
+        model_lbl.add_css_class("mouse-model-tag")
+        model_lbl.set_ellipsize(Pango.EllipsizeMode.END)
+        top_tags.append(tag)
+        top_tags.append(model_lbl)
+        self.append(top_tags)
 
         self.area = Gtk.DrawingArea()
         self.area.set_content_width(self._orig_w)
@@ -1655,3 +1684,245 @@ def make_bluetooth_notice(on_open_settings=None):
 
     outer.append(card)
     return outer
+
+
+class FloatingNotice(Gtk.Revealer):
+    """Notificação flutuante discreta no canto inferior direito com autodesaparecimento."""
+
+    def __init__(self):
+        super().__init__()
+        self.set_transition_type(Gtk.RevealerTransitionType.SLIDE_UP)
+        self.set_transition_duration(220)
+        self.set_reveal_child(False)
+        self.set_can_target(False)
+        self.set_halign(Gtk.Align.END)
+        self.set_valign(Gtk.Align.END)
+        self.set_margin_end(20)
+        self.set_margin_bottom(20)
+
+        self._timer = 0
+        self._remaining_ms = 0
+        self._started_us = 0
+        self._hovered = False
+        self._on_action = None
+
+        self.card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.card.add_css_class("floating-notice")
+        self.card.set_size_request(310, -1)
+
+        head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.ico_box = Gtk.Box()
+        self.ico_box.set_valign(Gtk.Align.CENTER)
+        self.title_lbl = Gtk.Label(label="", xalign=0)
+        self.title_lbl.add_css_class("floating-notice-title")
+        self.title_lbl.set_hexpand(True)
+        self.title_lbl.set_ellipsize(Pango.EllipsizeMode.END)
+
+        close_btn = Gtk.Button.new_from_icon_name("window-close-symbolic")
+        close_btn.add_css_class("flat")
+        close_btn.add_css_class("circular")
+        close_btn.set_valign(Gtk.Align.CENTER)
+        close_btn.set_tooltip_text(tr("notice.close"))
+        close_btn.connect("clicked", lambda *_: self.dismiss())
+
+        head.append(self.ico_box)
+        head.append(self.title_lbl)
+        head.append(close_btn)
+        self.card.append(head)
+
+        self.body_lbl = Gtk.Label(label="", xalign=0)
+        self.body_lbl.add_css_class("floating-notice-body")
+        self.body_lbl.set_wrap(True)
+        self.body_lbl.set_max_width_chars(42)
+        self.card.append(self.body_lbl)
+
+        self.act_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.act_row.set_halign(Gtk.Align.END)
+        self.act_btn = Gtk.Button(label="")
+        self.act_btn.add_css_class("flat")
+        self.act_btn.connect("clicked", self._trigger_action)
+        self.act_row.append(self.act_btn)
+        self.act_row.set_visible(False)
+        self.card.append(self.act_row)
+
+        motion = Gtk.EventControllerMotion()
+        motion.connect("enter", self._on_enter)
+        motion.connect("leave", self._on_leave)
+        self.card.add_controller(motion)
+
+        self.set_child(self.card)
+
+    def _cancel_timer(self):
+        if self._timer:
+            GLib.source_remove(self._timer)
+            self._timer = 0
+
+    def _arm_timer(self, delay_ms):
+        self._cancel_timer()
+        if delay_ms <= 0:
+            return
+        self._remaining_ms = int(delay_ms)
+        self._started_us = GLib.get_monotonic_time()
+        if not self._hovered:
+            self._timer = GLib.timeout_add(self._remaining_ms, self._on_timeout)
+
+    def _on_enter(self, *_):
+        self._hovered = True
+        if self._timer:
+            elapsed_ms = max(0, int((GLib.get_monotonic_time() - self._started_us) / 1000))
+            self._remaining_ms = max(1200, self._remaining_ms - elapsed_ms)
+            self._cancel_timer()
+
+    def _on_leave(self, *_):
+        self._hovered = False
+        if self.get_reveal_child() and self._remaining_ms > 0:
+            self._arm_timer(self._remaining_ms)
+
+    def _on_timeout(self):
+        self._timer = 0
+        self._remaining_ms = 0
+        self.dismiss()
+        return False
+
+    def _trigger_action(self, *_):
+        cb = self._on_action
+        self.dismiss()
+        if cb is not None:
+            cb()
+
+    def show_notice(self, title, body, kind="bt", duration_ms=6500, action_label=None, on_action=None):
+        while (c := self.ico_box.get_first_child()) is not None:
+            self.ico_box.remove(c)
+        if kind == "bt":
+            self.ico_box.append(BluetoothGlyph(24))
+        elif kind == "ok":
+            ico = Gtk.Image.new_from_icon_name("object-select-symbolic")
+            ico.set_pixel_size(18)
+            ico.add_css_class("notice-ico-ok")
+            self.ico_box.append(ico)
+        else:
+            ico = Gtk.Image.new_from_icon_name("dialog-warning-symbolic")
+            ico.set_pixel_size(18)
+            ico.add_css_class("notice-ico-warn")
+            self.ico_box.append(ico)
+
+        for cls in ("notice-bt", "notice-warn", "notice-ok"):
+            self.card.remove_css_class(cls)
+        self.card.add_css_class(f"notice-{kind}" if kind in ("bt", "warn", "ok") else "notice-bt")
+
+        self.title_lbl.set_text(title)
+        self.body_lbl.set_text(body)
+        self._on_action = on_action
+        if action_label and on_action is not None:
+            self.act_btn.set_label(action_label)
+            self.act_row.set_visible(True)
+        else:
+            self.act_row.set_visible(False)
+
+        self.set_can_target(True)
+        self.set_reveal_child(True)
+        self._arm_timer(duration_ms)
+
+    def dismiss(self):
+        self._cancel_timer()
+        self._remaining_ms = 0
+        self.set_can_target(False)
+        self.set_reveal_child(False)
+
+    def cleanup(self):
+        self._cancel_timer()
+
+
+class ModePill(Gtk.MenuButton):
+    """Pílula discreta no cabeçalho para modo Bluetooth / fila / repouso com popover detalhado."""
+
+    def __init__(self):
+        super().__init__()
+        self.add_css_class("mode-pill")
+        self.set_valign(Gtk.Align.CENTER)
+        self.set_visible(False)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.ico = Gtk.Image()
+        self.ico.set_pixel_size(13)
+        self.lbl = Gtk.Label(label="")
+        box.append(self.ico)
+        box.append(self.lbl)
+        self.set_child(box)
+
+        pop = Gtk.Popover()
+        pbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        pbox.add_css_class("mode-popover")
+        pbox.set_size_request(280, -1)
+        for side in ("top", "bottom", "start", "end"):
+            getattr(pbox, f"set_margin_{side}")(10)
+
+        self.pop_title = Gtk.Label(label="", xalign=0)
+        self.pop_title.add_css_class("heading")
+        self.pop_body = Gtk.Label(label="", xalign=0)
+        self.pop_body.add_css_class("dim")
+        self.pop_body.set_wrap(True)
+        self.pop_body.set_max_width_chars(38)
+
+        self._action_cb = None
+        self.pop_btn = Gtk.Button(label="")
+        self.pop_btn.set_halign(Gtk.Align.END)
+        self.pop_btn.connect("clicked", self._on_action)
+
+        pbox.append(self.pop_title)
+        pbox.append(self.pop_body)
+        pbox.append(self.pop_btn)
+        pop.set_child(pbox)
+        self.set_popover(pop)
+
+    def _on_action(self, *_):
+        pop = self.get_popover()
+        if pop is not None:
+            pop.popdown()
+        if self._action_cb is not None:
+            self._action_cb()
+
+    def update_state(self, state, has_flash, has_staged, on_discard=None, on_open_settings=None):
+        for cls in ("mode-pill-bt", "mode-pill-queue", "mode-pill-asleep"):
+            self.remove_css_class(cls)
+        for cls in ("destructive-action", "suggested-action"):
+            self.pop_btn.remove_css_class(cls)
+
+        if state == "bluetooth" and has_staged:
+            self.add_css_class("mode-pill-queue")
+            self.ico.set_from_icon_name("document-save-symbolic")
+            self.lbl.set_text(tr("pill.bt_queue"))
+            self.pop_title.set_text(tr("notice.bt_queued.title"))
+            self.pop_body.set_text(tr("notice.bt.body"))
+            self._action_cb = on_discard
+            self.pop_btn.set_label(tr("banner.bt_discard"))
+            self.pop_btn.add_css_class("destructive-action")
+            self.pop_btn.set_visible(on_discard is not None)
+            self.set_visible(True)
+        elif state == "bluetooth":
+            self.add_css_class("mode-pill-bt")
+            self.ico.set_from_icon_name("bluetooth-active-symbolic")
+            self.lbl.set_text(tr("pill.bt"))
+            if has_flash:
+                self.pop_title.set_text(tr("notice.bt.title"))
+                self.pop_body.set_text(tr("notice.bt.body"))
+            else:
+                self.pop_title.set_text(tr("notice.bt_nocache.title"))
+                self.pop_body.set_text(tr("notice.bt_nocache.body"))
+            self._action_cb = on_open_settings
+            self.pop_btn.set_label(tr("bt.notice.open_settings"))
+            self.pop_btn.add_css_class("suggested-action")
+            self.pop_btn.set_visible(on_open_settings is not None)
+            self.set_visible(True)
+        elif state == "asleep":
+            self.add_css_class("mode-pill-asleep")
+            self.ico.set_from_icon_name("weather-clear-night-symbolic")
+            self.lbl.set_text(tr("pill.asleep"))
+            self.pop_title.set_text(tr("notice.asleep.title"))
+            self.pop_body.set_text(tr("notice.asleep.body"))
+            self._action_cb = None
+            self.pop_btn.set_visible(False)
+            self.set_visible(True)
+        else:
+            self._action_cb = None
+            self.set_visible(False)

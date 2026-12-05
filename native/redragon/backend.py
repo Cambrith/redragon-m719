@@ -758,7 +758,7 @@ class Backend:
             self.flash.raw[:] = self.flash.original
         self.notify("staged", False)
         self.notify("dirty", False)
-        self.notify("synced")
+        self.notify("loaded")
 
     def save_now(self):
         self._save_src = None

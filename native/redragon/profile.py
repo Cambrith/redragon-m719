@@ -7,10 +7,10 @@ import json
 import os
 
 from .flash import CONFIG_FIELDS, FLASH_SIZE, Flash, N_MACROS, REPORT_RATES
+from .protocol import MODEL_NAME
 
 FORMAT_ID = "invader-control-profile"
 SCHEMA_VERSION = 1
-MODEL_NAME = "Redragon Invader Pro M719RGB-PRO V2"
 MAX_PROFILE_BYTES = 2 * 1024 * 1024
 
 _CORE_FIELDS = ("report_rate", "max_dpi", "current_dpi", "key_debounce", "led_off_time")

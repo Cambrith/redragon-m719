@@ -14,6 +14,7 @@ from . import i18n, keys, platform_utils, widgets as W
 from .backend import BACKUP_DIR, Backend
 from .i18n import tr
 from .pages import ButtonPage, LightPage, MacroPage, SensorPage, SettingPage
+from .protocol import MODEL_NAME
 
 TITLE = "Invader Control"
 TABS = [
@@ -255,7 +256,10 @@ class MainWindow(Adw.ApplicationWindow):
         self._bp_wide = False
         self._layout_mode = "standard"
         self._lang_anim = None
+        self._tab_anim = None
         self._lang_switching = False
+        self._prev_state_name = "searching"
+        self._prev_has_staged = False
         self.ctx = Ctx(self)
         self.backend = Backend(self._on_event)
         self.backend.autosave = True
@@ -275,29 +279,29 @@ class MainWindow(Adw.ApplicationWindow):
         hb.pack_start(logo)
         self.tabs = TabBar(self._select_tab)
         hb.set_title_widget(self.tabs)
+        self.mode_pill = W.ModePill()
         self.batt = W.BatteryChip()
         self.batt.set_unknown("—")
         hb.pack_end(self.batt)
+        hb.pack_end(self.mode_pill)
         view.add_top_bar(hb)
 
-        self.banner = Adw.Banner.new(tr("banner.asleep"))
-        self.banner.connect("button-clicked", self._on_banner_action)
-        view.add_top_bar(self.banner)
-
-        # ---- paginas
+        # ---- paginas (transição gerida manualmente em 2 fases para evitar sobreposição visual)
         self.stack = Gtk.Stack()
-        self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
         self.pages = []
         self._build_pages()
         self.root_stack = Gtk.Stack()
         self.root_stack.add_named(self.stack, "main")
 
-        # ---- tela de conexao (anel de telemetria animado, sem repetir logo ou foto)
+        # ---- tela de conexao (anel de telemetria animado, nome oficial do dispositivo)
         wait = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         wait.set_valign(Gtk.Align.CENTER)
         wait.set_halign(Gtk.Align.CENTER)
         self.wait_ring = W.SyncRing()
-        self.wait_ring.set_margin_bottom(8)
+        self.wait_ring.set_margin_bottom(6)
+        self.wait_model = Gtk.Label(label=MODEL_NAME)
+        self.wait_model.add_css_class("wait-model")
         self.wait_title = Gtk.Label(label=tr("wait.searching.title"))
         self.wait_title.add_css_class("title-1")
         self.wait_sub = Gtk.Label(label=tr("wait.searching.sub"))
@@ -305,11 +309,16 @@ class MainWindow(Adw.ApplicationWindow):
         self.wait_sub.set_wrap(True)
         self.wait_sub.set_max_width_chars(52)
         self.wait_sub.set_justify(Gtk.Justification.CENTER)
-        for w in (self.wait_ring, self.wait_title, self.wait_sub):
+        for w in (self.wait_ring, self.wait_model, self.wait_title, self.wait_sub):
             wait.append(w)
         self.root_stack.add_named(wait, "wait")
         self.root_stack.set_visible_child_name("wait")
-        view.set_content(self.root_stack)
+
+        overlay = Gtk.Overlay()
+        overlay.set_child(self.root_stack)
+        self.notice = W.FloatingNotice()
+        overlay.add_overlay(self.notice)
+        view.set_content(overlay)
 
         k = Gtk.EventControllerKey()
         k.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -394,11 +403,14 @@ class MainWindow(Adw.ApplicationWindow):
         if self.key_capture:
             self.pages[2].stop_rec()
 
-        # Desativa crossfade interno do Gtk.Stack durante a troca de filhos para
-        # impedir que a aba Botões (p0) apareça por um instante antes de selecionar a aba ativa.
+        # Desativa qualquer transição pendente para reconstruir limpo sem piscar
+        if self._tab_anim is not None:
+            self._tab_anim.skip()
+            self._tab_anim = None
         W.apply_language_font(i18n.get_lang())
         self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
         self.tabs.update_labels()
+        self.notice.dismiss()
         self._build_pages()
         self.stack.set_visible_child_name(f"p{self.active_tab}")
         if self.backend.flash is not None or self._last_state[0] == "bluetooth":
@@ -412,7 +424,6 @@ class MainWindow(Adw.ApplicationWindow):
             self.batt.set_unknown(tr("batt.asleep"))
         self._sync_ui_mode()
         self._apply_wait_texts(*self._last_state)
-        self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
 
         if scroll_y > 0.0 and 0 <= self.active_tab < len(self.pages):
             target_page = self.pages[self.active_tab]
@@ -430,6 +441,9 @@ class MainWindow(Adw.ApplicationWindow):
             self._apply_language_rebuild()
             return
 
+        if self._tab_anim is not None:
+            self._tab_anim.skip()
+            self._tab_anim = None
         if self._lang_anim is not None:
             self._lang_anim.skip()
             self._lang_anim = None
@@ -482,10 +496,47 @@ class MainWindow(Adw.ApplicationWindow):
         return False
 
     def _select_tab(self, i):
-        self.active_tab = i
-        self.stack.set_visible_child_name(f"p{i}")
         if self.key_capture:
             self.pages[2].stop_rec()
+        target_name = f"p{i}"
+        if i == self.active_tab and self.stack.get_visible_child_name() == target_name:
+            return
+        self.active_tab = i
+        if not self.get_mapped() or self._lang_switching:
+            if self._tab_anim is not None:
+                self._tab_anim.skip()
+                self._tab_anim = None
+            self.stack.set_visible_child_name(target_name)
+            self.stack.set_opacity(1.0)
+            return
+
+        if self._tab_anim is not None:
+            self._tab_anim.skip()
+            self._tab_anim = None
+
+        target = Adw.PropertyAnimationTarget.new(self.stack, "opacity")
+        fade_out = Adw.TimedAnimation.new(self.stack, self.stack.get_opacity(), 0.0, 75, target)
+        fade_out.set_easing(Adw.Easing.EASE_OUT_CUBIC)
+
+        def on_out(_anim):
+            if self._tab_anim is not fade_out:
+                return
+            self.stack.set_visible_child_name(f"p{self.active_tab}")
+            fade_in = Adw.TimedAnimation.new(self.stack, 0.0, 1.0, 125, target)
+            fade_in.set_easing(Adw.Easing.EASE_OUT_CUBIC)
+
+            def on_in(_anim2):
+                self.stack.set_opacity(1.0)
+                if self._tab_anim is fade_in:
+                    self._tab_anim = None
+
+            fade_in.connect("done", on_in)
+            self._tab_anim = fade_in
+            fade_in.play()
+
+        fade_out.connect("done", on_out)
+        self._tab_anim = fade_out
+        fade_out.play()
 
     def save_prefs(self):
         save_settings(self.settings)
@@ -497,37 +548,34 @@ class MainWindow(Adw.ApplicationWindow):
             p.reload()
 
     def _closing(self, *_):
+        if self._tab_anim is not None:
+            self._tab_anim.skip()
+            self._tab_anim = None
+        if self._lang_anim is not None:
+            self._lang_anim.skip()
+            self._lang_anim = None
+        self.notice.cleanup()
         self.wait_ring.set_running(False)
         self.backend.stop()
         return False
 
-    def _on_banner_action(self, *_):
+    def _discard_bt_queue(self, *_):
         if self._last_state[0] == "bluetooth" and self.backend.has_staged:
             self.backend.discard_staged()
+            self.notice.dismiss()
             self.ctx.toast(tr("bt.staged.discarded"))
 
     def _sync_ui_mode(self):
         state = self._last_state[0]
         has_flash = self.backend.flash is not None
         editable = state in ("ready", "asleep", "bluetooth") and has_flash
-        if state == "bluetooth":
-            if not has_flash:
-                self.banner.set_title(tr("banner.bluetooth_nocache"))
-                self.banner.set_button_label("")
-            elif self.backend.has_staged:
-                self.banner.set_title(tr("banner.bluetooth_staged"))
-                self.banner.set_button_label(tr("banner.bt_discard"))
-            else:
-                self.banner.set_title(tr("banner.bluetooth"))
-                self.banner.set_button_label("")
-            self.banner.set_revealed(True)
-        elif state == "asleep":
-            self.banner.set_title(tr("banner.asleep"))
-            self.banner.set_button_label("")
-            self.banner.set_revealed(True)
-        else:
-            self.banner.set_button_label("")
-            self.banner.set_revealed(False)
+        self.mode_pill.update_state(
+            state,
+            has_flash,
+            self.backend.has_staged,
+            on_discard=self._discard_bt_queue,
+            on_open_settings=lambda: self.ctx.select_tab(4),
+        )
         for p in self.pages:
             p.set_hardware_editable(editable, has_flash)
 
@@ -535,12 +583,21 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_event(self, ev, *a):
         if ev == "state":
             state, text = a
+            prev_state = self._prev_state_name
+            self._prev_state_name = state
             self._last_state = (state, text)
             if state in ("ready", "asleep", "bluetooth"):
                 self.wait_ring.set_running(False)
                 self.root_stack.set_visible_child_name("main")
                 if state == "asleep":
                     self.batt.set_unknown(tr("batt.asleep"))
+                    if prev_state != "asleep":
+                        self.notice.show_notice(
+                            tr("notice.asleep.title"),
+                            tr("notice.asleep.body"),
+                            kind="warn",
+                            duration_ms=6000,
+                        )
                 elif state == "bluetooth":
                     self.pages[2].stop_rec()
                     if self.backend.battery is not None:
@@ -550,10 +607,27 @@ class MainWindow(Adw.ApplicationWindow):
                     self.refresh_pages(full=True)
                     if self.backend.flash is None and self.active_tab != 4:
                         self.ctx.select_tab(4)
+                    if prev_state != "bluetooth":
+                        if self.backend.flash is not None:
+                            self.notice.show_notice(
+                                tr("notice.bt.title"),
+                                tr("notice.bt.body"),
+                                kind="bt",
+                                duration_ms=7000,
+                            )
+                        else:
+                            self.notice.show_notice(
+                                tr("notice.bt_nocache.title"),
+                                tr("notice.bt_nocache.body"),
+                                kind="bt",
+                                duration_ms=7500,
+                            )
+                elif prev_state == "asleep":
+                    self.notice.dismiss()
                 self._sync_ui_mode()
                 self.pages[4].refresh_info()
             else:
-                self.banner.set_revealed(False)
+                self.notice.dismiss()
                 self.root_stack.set_visible_child_name("wait")
                 self.wait_ring.set_state(state)
                 self._apply_wait_texts(state, text)
@@ -570,10 +644,29 @@ class MainWindow(Adw.ApplicationWindow):
         elif ev == "synced":
             self.refresh_pages()
         elif ev == "staged":
+            staged_now = bool(a[0])
+            if staged_now and not self._prev_has_staged and self._last_state[0] == "bluetooth":
+                self.notice.show_notice(
+                    tr("notice.bt_queued.title"),
+                    tr("notice.bt_queued.body"),
+                    kind="warn",
+                    duration_ms=4500,
+                    action_label=tr("banner.bt_discard"),
+                    on_action=self._discard_bt_queue,
+                )
+            self._prev_has_staged = staged_now
             self._sync_ui_mode()
         elif ev == "staged_synced":
             ok, text = a
-            self.ctx.toast(tr("bt.staged.synced") if ok else tr("bt.staged.sync_failed", text=text))
+            if ok:
+                self.notice.show_notice(
+                    tr("notice.bt_synced.title"),
+                    tr("notice.bt_synced.body"),
+                    kind="ok",
+                    duration_ms=5000,
+                )
+            else:
+                self.ctx.toast(tr("bt.staged.sync_failed", text=text))
         elif ev == "info":
             self.pages[4].refresh_info()
             self._sync_ui_mode()
