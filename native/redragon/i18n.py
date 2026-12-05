@@ -794,7 +794,11 @@ STRINGS = {
     "set.device.batt": {"en": "Battery", "pt": "Bateria", "zh": "电池电量"},
     "set.device.brand": {"en": "Brand", "pt": "Marca", "zh": "品牌"},
     "set.device.line": {"en": "Line", "pt": "Linha", "zh": "产品系列"},
-    "set.device.version": {"en": "Version", "pt": "Versão", "zh": "版本"},
+    "set.device.version": {
+        "en": "Hardware version",
+        "pt": "Versão do hardware",
+        "zh": "硬件版本",
+    },
     "set.device.specs_group": {
         "en": "Technical specifications",
         "pt": "Especificações técnicas",
