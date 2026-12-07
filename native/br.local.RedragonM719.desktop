@@ -20,4 +20,4 @@ Icon=br.local.RedragonM719
 Terminal=false
 StartupNotify=true
 StartupWMClass=br.local.RedragonM719
-Categories=Settings;HardwareSettings;
+Categories=Settings;HardwareSettings;Utility;X-KDE-Utilities-Peripherals;

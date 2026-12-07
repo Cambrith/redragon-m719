@@ -400,7 +400,7 @@ class SensorPage(Page):
 
     def __init__(self, ctx):
         super().__init__(ctx)
-        self.sel = 0
+        self.sel = None
         self._cols, left, right = two_columns()
         self.box.append(self._cols)
 
@@ -512,8 +512,11 @@ class SensorPage(Page):
     def refresh(self):
         f = self.f
         n = max(1, min(8, f.get("max_dpi")))
-        cur = min(f.get("current_dpi"), 7)
-        self.sel = min(self.sel, n - 1)
+        cur = min(f.get("current_dpi"), n - 1)
+        if self.sel is None:
+            self.sel = cur
+        else:
+            self.sel = min(self.sel, n - 1)
         set_combo(self.dd_n, n - 1)
         self._layout_chips(n)
         for i, c in enumerate(self.chips):
