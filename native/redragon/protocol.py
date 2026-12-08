@@ -82,6 +82,30 @@ def _has_vendor_report8(descriptor: bytes) -> bool:
     return False
 
 
+def _usb_wired_pointer_ready(sysdir: str) -> bool:
+    """Confirma que a interface de ponteiro (:1.2) do mouse USB-C já foi vinculada ao usbhid."""
+    try:
+        cur = os.path.realpath(os.path.join(sysdir, "device"))
+        for _ in range(6):
+            if os.path.isfile(os.path.join(cur, "idVendor")):
+                n_path = os.path.join(cur, "bNumInterfaces")
+                if os.path.isfile(n_path):
+                    with open(n_path, encoding="utf-8", errors="ignore") as fh:
+                        if int(fh.read().strip(), 0) >= 3:
+                            ifaces = sorted(glob.glob(os.path.join(cur, "*:1.2")))
+                            if not ifaces:
+                                return False
+                            return any(os.path.exists(os.path.join(ifd, "driver")) for ifd in ifaces)
+                return True
+            parent = os.path.dirname(cur)
+            if parent == cur:
+                break
+            cur = parent
+    except (OSError, ValueError):
+        return True
+    return True
+
+
 def _find_linux_hidraw():
     """Procura /dev/hidrawN com VID 3554 e Report ID 8, priorizando cabo USB-C (0xF55E)."""
     found = []
@@ -99,6 +123,8 @@ def _find_linux_hidraw():
             with open(os.path.join(sysdir, "device/report_descriptor"), "rb") as fh:
                 desc = fh.read()
             if _has_vendor_report8(desc):
+                if pid_i == 0xF55E and not _usb_wired_pointer_ready(sysdir):
+                    continue
                 found.append(("/dev/" + os.path.basename(sysdir), pid_i))
         except OSError:
             continue

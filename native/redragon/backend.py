@@ -265,6 +265,8 @@ class Backend:
         self._ignore_until = 0.0
         self._sleep_misses = 0
         self._fast_reconnect = False
+        self._seen_usb_path = None
+        self._seen_usb_at = 0.0
         self.thread = threading.Thread(target=self._run, daemon=True)
 
     # ------------------------------------------------------------------ ciclo
@@ -362,6 +364,19 @@ class Backend:
                 self._emit("info")
         return present
 
+    def _usb_settle_wait(self, path, pid):
+        """Aguarda a estabilização inicial do USB-C (0xF55E) antes de abrir hidraw vendor."""
+        if pid != 0xF55E or os.environ.get("RD_DEMO"):
+            if pid != 0xF55E:
+                self._seen_usb_path = None
+            return
+        if path and path != self._seen_usb_path:
+            self._seen_usb_path = path
+            self._seen_usb_at = time.monotonic()
+            end = self._seen_usb_at + 0.45
+            while not self._stop and time.monotonic() < end:
+                time.sleep(0.05)
+
     def _try_seamless_handoff(self) -> bool:
         """Tenta migrar diretamente para outro transporte ativo antes de exibir offline."""
         was_usb = (self.conn_mode == "usb")
@@ -378,6 +393,7 @@ class Backend:
                 m = None
                 handed_off = False
                 try:
+                    self._usb_settle_wait(new_path, new_pid)
                     m = Mouse(new_path).open()
                     m.pid = new_pid
                     if m.online(timeout=0.25, retries=1):
@@ -434,6 +450,7 @@ class Backend:
         self._refresh_dongle_present(emit=False)
         self._sleep_misses = 0
         self._fast_reconnect = True
+        self._seen_usb_path = None
         self._batt_tracker.reset()
         if not find_hidraw()[0] and find_bluetooth() is None:
             clean_msg = tr("err.not_found")
@@ -457,6 +474,7 @@ class Backend:
         self._refresh_dongle_present(emit=False)
         self._sleep_misses = 0
         self._fast_reconnect = True
+        self._seen_usb_path = None
         self._batt_tracker.reset()
         if not find_hidraw()[0]:
             self._set_state("offline", tr("err.not_found"))
@@ -617,6 +635,7 @@ class Backend:
             if self.state not in ("offline", "waking", "reading"):
                 self._set_state("searching", tr("wait.searching.sub"))
 
+            self._usb_settle_wait(path, pid)
             m = Mouse(path).open()
             m.pid = pid
             self.mouse, self.vid, self.pid = m, VID, pid
@@ -661,12 +680,16 @@ class Backend:
             self._finish_hid_connect(m, m.pid)
             return True
         except DeviceError as e:
+            if self.pid == 0xF55E:
+                self._fast_reconnect = False
             if self.mouse:
                 self.mouse.close()
                 self.mouse = None
             self._set_state("offline", str(e))
             return False
         except OSError as e:
+            if self.pid == 0xF55E:
+                self._fast_reconnect = False
             if self.mouse:
                 try:
                     self.mouse.close()
@@ -735,6 +758,7 @@ class Backend:
                     m = None
                     handed_off = False
                     try:
+                        self._usb_settle_wait(new_path, new_pid)
                         m = Mouse(new_path).open()
                         m.pid = new_pid
                         if m.online(timeout=0.3, retries=1):
@@ -833,6 +857,7 @@ class Backend:
             m.pid = new_pid
         else:
             try:
+                self._usb_settle_wait(new_path, new_pid)
                 m = Mouse(new_path).open()
                 m.pid = new_pid
             except (DeviceError, OSError):

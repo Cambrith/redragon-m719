@@ -1,3 +1,6 @@
 # Permissão de acesso HID sem root para o Redragon Invader Pro M719RGB-PRO V2
 # Receptor 2.4G (3554:F5D5) e cabo USB-C (3554:F55E)
 KERNEL=="hidraw*", ATTRS{idVendor}=="3554", MODE="0660", TAG+="uaccess"
+
+# Evita sondagens desnecessárias (MTP / ModemManager) e autosuspend USB no chipset Compx
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="3554", ENV{MTP_NO_PROBE}="1", ENV{ID_MM_DEVICE_IGNORE}="1", TEST=="power/control", ATTR{power/control}="on"
