@@ -83,22 +83,59 @@ def mv_to_percent(mv: float) -> float:
 
 
 class BatteryTracker:
-    """Suaviza a leitura de tensao (mV) e calcula porcentagem precisa com arredondamento consistente."""
+    """Suaviza a leitura de tensao (mV) e calcula porcentagem estavel com histerese."""
 
-    def __init__(self, alpha=0.35):
+    HYSTERESIS = 0.65       # banda morta (%) para evitar oscilar no limite de 0,5%
+    CHG_DROP_GUARD = 3.5    # carregando: ignora microquedas de tensao da fonte/LED
+    DISCHG_RISE_GUARD = 4.0 # descarregando: ignora rebote momentaneo de tensao em repouso
+
+    def __init__(self, alpha=0.22):
         self.alpha = alpha
         self._ema_mv = None
         self._charging = None
+        self._display_pct = None
         self.last_exact = None
 
     def reset(self):
         self._ema_mv = None
         self._charging = None
+        self._display_pct = None
         self.last_exact = None
 
+    def _stabilize_pct(self, exact: float, charging: bool, state_changed: bool) -> int:
+        clamped = max(0.0, min(100.0, exact))
+        if self._display_pct is None:
+            self._display_pct = round_half_up(clamped)
+            return self._display_pct
+
+        cur = self._display_pct
+        if state_changed:
+            # Ao conectar/desconectar cabo, evita salto de 1% por diferenca residual de compensacao IR
+            if abs(clamped - cur) >= 2.0:
+                self._display_pct = round_half_up(clamped)
+            return self._display_pct
+
+        if charging:
+            if clamped >= cur + self.HYSTERESIS:
+                # Sobe suavemente conforme a carga real avanca
+                new_pct = round_half_up(clamped)
+                self._display_pct = max(cur + 1, new_pct) if new_pct >= cur + 1 else cur + 1
+            elif clamped <= cur - self.CHG_DROP_GUARD:
+                self._display_pct = round_half_up(clamped)
+        else:
+            if clamped <= cur - self.HYSTERESIS:
+                new_pct = round_half_up(clamped)
+                self._display_pct = min(cur - 1, new_pct) if new_pct <= cur - 1 else cur - 1
+            elif clamped >= cur + self.DISCHG_RISE_GUARD:
+                self._display_pct = round_half_up(clamped)
+
+        self._display_pct = max(0, min(100, self._display_pct))
+        return self._display_pct
+
     def update(self, fw_pct: int, charging: bool, mv: int):
-        """Recebe leitura bruta do mouse e devolve (pct_arredondado, carregando, mv_suavizado)."""
-        if self._charging is not None and charging != self._charging:
+        """Recebe leitura bruta do mouse e devolve (pct_estavel, carregando, mv_suavizado)."""
+        state_changed = self._charging is not None and charging != self._charging
+        if state_changed:
             self._ema_mv = None
         self._charging = charging
 
@@ -119,13 +156,14 @@ class BatteryTracker:
             else:
                 exact = mv_to_percent(self._ema_mv)
             self.last_exact = exact
-            pct = max(0, min(100, round_half_up(exact)))
+            pct = self._stabilize_pct(exact, charging, state_changed)
             return pct, charging, round_half_up(self._ema_mv)
 
         # Fallback caso o firmware nao informe mV valido
         exact = float(max(0, min(100, fw_pct)))
         self.last_exact = exact
-        return round_half_up(exact), charging, mv
+        pct = self._stabilize_pct(exact, charging, state_changed)
+        return pct, charging, mv
 
 # bits do aviso 0x0A -> trechos da flash a reler
 NOTICE_RANGES = {
