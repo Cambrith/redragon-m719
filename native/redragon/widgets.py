@@ -1011,22 +1011,19 @@ class BatteryChip(Gtk.Box):
         self.icon.queue_draw()
 
     def _draw(self, area, cr, w, h):
-        # Corpo arredondado da bateria + polo positivo à direita
+        # Corpo arredondado da bateria + polo positivo à direita (visual limpo e neutro)
         bx, by = 1.25, 2.25
         bw = w - 6.5
         bh = h - 4.5
-        br = 3.1
+        br = 2.8
 
         cr.set_line_width(1.45)
-        if self.pct is not None and self.charging:
-            cr.set_source_rgba(0.42, 0.88, 0.60, 0.94)
-        else:
-            cr.set_source_rgba(0.78, 0.79, 0.84, 0.94)
+        cr.set_source_rgba(0.78, 0.79, 0.84, 0.94)
         _rounded_rect(cr, bx, by, bw, bh, br)
         cr.stroke()
 
         # Polo positivo arredondado
-        cap_x = bx + bw + 1.4
+        cap_x = bx + bw + 1.3
         cap_h = 5.4
         cap_y = (h - cap_h) * 0.5
         _rounded_rect(cr, cap_x, cap_y, 2.4, cap_h, 1.0)
@@ -1035,7 +1032,7 @@ class BatteryChip(Gtk.Box):
         if self.pct is None:
             return
 
-        # Preenchimento interno com cantos suaves
+        # Preenchimento interno pela cor padrão do nível de carga
         inset = 2.4
         ix = bx + inset
         iy = by + inset
@@ -1044,9 +1041,7 @@ class BatteryChip(Gtk.Box):
         pct_clamped = max(0.0, min(100.0, float(self.pct)))
         if pct_clamped > 0:
             fw = max(2.4, max_fw * pct_clamped / 100.0)
-            if self.charging:
-                cr.set_source_rgb(0.24, 0.83, 0.49)
-            elif pct_clamped > 40:
+            if pct_clamped > 40:
                 cr.set_source_rgb(0.25, 0.83, 0.48)
             elif pct_clamped > 15:
                 cr.set_source_rgb(1.0, 0.76, 0.28)
@@ -1056,16 +1051,16 @@ class BatteryChip(Gtk.Box):
             cr.fill()
 
         if self.charging:
-            # Raio vetorial centralizado no corpo da bateria com contorno escuro para contraste limpo
+            # Raio compacto inteiramente contido dentro do corpo da bateria
             cx = bx + bw * 0.50
             cy = h * 0.50
             bolt = (
-                (cx + 1.5, cy - 6.4),
-                (cx - 3.6, cy + 0.6),
-                (cx - 0.3, cy + 0.6),
-                (cx - 1.5, cy + 6.4),
-                (cx + 3.6, cy - 0.6),
-                (cx + 0.3, cy - 0.6),
+                (cx + 0.9, cy - 4.0),
+                (cx - 2.6, cy + 0.35),
+                (cx - 0.15, cy + 0.35),
+                (cx - 0.9, cy + 4.0),
+                (cx + 2.6, cy - 0.35),
+                (cx + 0.15, cy - 0.35),
             )
             cr.save()
             cr.set_line_join(cairo.LINE_JOIN_ROUND)
@@ -1074,8 +1069,8 @@ class BatteryChip(Gtk.Box):
             for pt in bolt[1:]:
                 cr.line_to(*pt)
             cr.close_path()
-            cr.set_line_width(2.6)
-            cr.set_source_rgba(0.07, 0.08, 0.11, 0.94)
+            cr.set_line_width(1.3)
+            cr.set_source_rgba(0.08, 0.08, 0.11, 0.72)
             cr.stroke_preserve()
             cr.set_source_rgb(1.0, 1.0, 1.0)
             cr.fill()

@@ -240,6 +240,7 @@ class Backend:
         self.mouse = None
         self.flash = None
         self.state = "searching"
+        self._state_text = ""
         self.conn_mode = None   # None | "usb" | "dongle" | "bluetooth"
         self.has_staged = False
         self.battery = None
@@ -293,7 +294,10 @@ class Backend:
         GLib.idle_add(lambda: (self.notify(*args), False)[1])
 
     def _set_state(self, state, text=""):
+        if self.state == state and self._state_text == text:
+            return
         self.state = state
+        self._state_text = text
         self._emit("state", state, text)
 
     def _run(self):
@@ -313,7 +317,7 @@ class Backend:
                     self._connect_demo()
                     continue
                 if not self._connect():
-                    delay = 0.35 if self._fast_reconnect else 2.0
+                    delay = 0.35 if self._fast_reconnect else 1.2
                     self._fast_reconnect = False
                     time.sleep(delay)
                 else:
@@ -431,7 +435,11 @@ class Backend:
         self._sleep_misses = 0
         self._fast_reconnect = True
         self._batt_tracker.reset()
-        self._set_state("offline", msg or tr("wait.offline.lost"))
+        if not find_hidraw()[0] and find_bluetooth() is None:
+            clean_msg = tr("err.not_found")
+        else:
+            clean_msg = msg or tr("wait.offline.lost")
+        self._set_state("offline", clean_msg)
 
     def _lost_bluetooth(self):
         GLib.idle_add(self._cancel_save_source)
@@ -450,7 +458,10 @@ class Backend:
         self._sleep_misses = 0
         self._fast_reconnect = True
         self._batt_tracker.reset()
-        self._set_state("searching", tr("wait.searching.sub"))
+        if not find_hidraw()[0]:
+            self._set_state("offline", tr("err.not_found"))
+        else:
+            self._set_state("searching", tr("wait.searching.sub"))
 
     def _read_battery(self, force_emit=False, timeout=0.5, retries=2):
         raw = self.mouse.battery(timeout=timeout, retries=retries)
@@ -596,7 +607,6 @@ class Backend:
                 self.mouse.close()
                 self.mouse = None
             self.conn_mode = None
-            self._set_state("searching", tr("wait.searching.sub"))
             path, pid = find_hidraw()
             if not path:
                 bt = find_bluetooth()
@@ -604,6 +614,8 @@ class Backend:
                     self._enter_bluetooth(bt, keep_flash=False)
                     return True
                 raise DeviceError(tr("err.not_found"))
+            if self.state not in ("offline", "waking", "reading"):
+                self._set_state("searching", tr("wait.searching.sub"))
 
             m = Mouse(path).open()
             m.pid = pid
