@@ -251,9 +251,9 @@ STRINGS = {
         "zh": "设备访问错误：{e}",
     },
     "err.not_found": {
-        "en": "Redragon device or receiver not detected (USB 3554:F5D5 / 3554:F55E).",
-        "pt": "Dispositivo ou receptor Redragon não detectado (USB 3554:F5D5 / 3554:F55E).",
-        "zh": "未检测到红龙鼠标或接收器 (USB 3554:F5D5 / 3554:F55E)。",
+        "en": "Connect the 2.4 GHz wireless receiver, USB-C cable, or Bluetooth 5.1.",
+        "pt": "Conecte o receptor sem fio 2,4 GHz, o cabo USB-C ou o Bluetooth 5.1.",
+        "zh": "请连接 2.4 GHz 无线接收器、USB-C 数据线或蓝牙 5.1。",
     },
     "err.permission": {
         "en": "Permission denied accessing {path}. Install the udev rule (68-redragon-m719.rules) and reconnect the device.",
