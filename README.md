@@ -91,7 +91,7 @@
    sudo udevadm control --reload-rules
    sudo udevadm trigger
    ```
-   Unplug and reconnect the 2.4 GHz receiver or USB-C cable afterward.
+   Unplug and reconnect the 2.4 GHz receiver or USB cable afterward.
 
 2. *(Optional)* Install the desktop menu entry and multi-resolution app icons for your desktop environment (KDE Plasma, GNOME, XFCE, Cinnamon, MATE, LXQt, etc.):
    ```bash
