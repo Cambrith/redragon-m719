@@ -1517,7 +1517,7 @@ class SettingPage(Page):
 
         # ---- coluna direita: dispositivo, sistema e backup
         self._local_dev = _load_local_device_info()
-        legacy_mask = bool(ctx.win.settings.get("privacy_mask", False))
+        legacy_mask = bool(ctx.win.settings.get("privacy_mask", True))
         raw_masks = ctx.win.settings.get("privacy_masks")
         if isinstance(raw_masks, dict):
             self._privacy_masks = {k: bool(v) for k, v in raw_masks.items()}
@@ -1525,34 +1525,46 @@ class SettingPage(Page):
             self._privacy_masks = {"id": legacy_mask, "serial": legacy_mask, "certs": legacy_mask}
         self.g_device = group(tr("set.device.title"))
 
+        self.r_batt = Adw.ActionRow(title=tr("set.device.batt"))
+        self.batt_chip = W.BatteryChip()
+        self.r_batt.add_suffix(self.batt_chip)
+
+        self.r_conn = Adw.ActionRow(title=tr("set.device.conn"))
+
+        self.r_details = Adw.ExpanderRow(
+            title=tr("set.device.details_group"),
+            subtitle=tr("set.device.details_group_sub"),
+        )
         self.r_brand = Adw.ActionRow(title=tr("set.device.brand"), subtitle=BRAND_NAME)
         self.r_line = Adw.ActionRow(title=tr("set.device.line"), subtitle=PRODUCT_LINE)
         self.r_model = Adw.ActionRow(title=tr("set.device.model"), subtitle=MODEL_CODE)
         self.r_version = Adw.ActionRow(title=tr("set.device.version"), subtitle=HARDWARE_REV)
-        self.r_conn = Adw.ActionRow(title=tr("set.device.conn"))
         self.r_fw = Adw.ActionRow(title=tr("set.device.fw"))
 
         self.r_id = Adw.ActionRow(title=tr("set.device.id"))
         self.btn_eye_id = W.PrivacyToggleButton(
-            hidden=self._privacy_masks.get("id", False),
+            hidden=self._privacy_masks.get("id", True),
             on_toggle=lambda h: self._toggle_privacy("id", h),
         )
         self.r_id.add_suffix(self.btn_eye_id)
 
         self.r_serial = Adw.ActionRow(title=tr("set.device.serial"))
         self.btn_eye_serial = W.PrivacyToggleButton(
-            hidden=self._privacy_masks.get("serial", False),
+            hidden=self._privacy_masks.get("serial", True),
             on_toggle=lambda h: self._toggle_privacy("serial", h),
         )
         self.r_serial.add_suffix(self.btn_eye_serial)
 
-        self.r_batt = Adw.ActionRow(title=tr("set.device.batt"))
-        self.bar = Gtk.LevelBar.new_for_interval(0, 100)
-        self.bar.set_min_value(0)
-        self.bar.set_max_value(100)
-        self.bar.set_size_request(140, 8)
-        self.bar.set_valign(Gtk.Align.CENTER)
-        self.r_batt.add_suffix(self.bar)
+        for r in (
+            self.r_brand,
+            self.r_line,
+            self.r_model,
+            self.r_version,
+            self.r_fw,
+            self.r_id,
+            self.r_serial,
+        ):
+            self.r_details.add_row(r)
 
         self.r_specs = Adw.ExpanderRow(
             title=tr("set.device.specs_group"),
@@ -1584,7 +1596,7 @@ class SettingPage(Page):
         if self._local_certs_val:
             self.r_local_certs = Adw.ActionRow(title=tr("set.device.certifications"), subtitle=self._local_certs_val)
             self.btn_eye_certs = W.PrivacyToggleButton(
-                hidden=self._privacy_masks.get("certs", False),
+                hidden=self._privacy_masks.get("certs", True),
                 on_toggle=lambda h: self._toggle_privacy("certs", h),
             )
             self.r_local_certs.add_suffix(self.btn_eye_certs)
@@ -1595,15 +1607,9 @@ class SettingPage(Page):
             self.r_specs.add_row(Adw.ActionRow(title=tr("set.device.origin"), subtitle=local_origin))
 
         for r in (
-            self.r_brand,
-            self.r_line,
-            self.r_model,
-            self.r_version,
-            self.r_conn,
-            self.r_fw,
-            self.r_id,
-            self.r_serial,
             self.r_batt,
+            self.r_conn,
+            self.r_details,
             self.r_specs,
         ):
             self.g_device.add(r)
@@ -1643,7 +1649,6 @@ class SettingPage(Page):
         grp_sp = 16 if mode == "compact" else 18
         self._col_left.set_spacing(grp_sp)
         self._col_right.set_spacing(grp_sp)
-        self.bar.set_size_request(110 if mode == "compact" else 140, 8)
 
     def set_hardware_editable(self, editable: bool, has_flash: bool):
         b = self.ctx.backend
@@ -1688,17 +1693,24 @@ class SettingPage(Page):
             else None
         )
         conn_keys = {
-            "usb": "set.device.usb",
-            "dongle": "set.device.dongle",
-            "bluetooth": "set.device.bluetooth_queue" if b.flash is not None else "set.device.bluetooth",
+            "usb": "set.device.conn_usb_detail",
+            "dongle": "set.device.conn_dongle_detail",
+            "bluetooth": "set.device.conn_bt_queue_detail" if b.flash is not None else "set.device.conn_bt_detail",
         }
         has_conn = mode in conn_keys
         self.r_conn.set_visible(has_conn)
+        bus_tag = "Bluetooth" if mode == "bluetooth" else "USB"
         if has_conn:
-            conn_text = tr(conn_keys[mode])
+            conn_parts = [tr(conn_keys[mode])]
+            if b.vid is not None and b.pid is not None:
+                conn_parts.append(f"{bus_tag} {b.vid:04X}:{b.pid:04X}")
+            elif b.pid is not None:
+                conn_parts.append(f"PID {b.pid:04X}")
+            if b.flash is not None:
+                conn_parts.append(f"{b.flash.rate} Hz")
             if mode in ("bluetooth", "usb") and getattr(b, "dongle_present", False):
-                conn_text = f"{conn_text}  ·  {tr('set.device.dongle_standby')}"
-            self.r_conn.set_subtitle(conn_text)
+                conn_parts.append(tr("set.device.dongle_standby_detail"))
+            self.r_conn.set_subtitle("  ·  ".join(conn_parts))
 
         has_fw = bool(b.version)
         self.r_fw.set_visible(has_fw)
@@ -1706,7 +1718,6 @@ class SettingPage(Page):
             self.r_fw.set_subtitle(f"{b.version[0]}.{b.version[1]:02d}")
 
         id_parts = []
-        bus_tag = "Bluetooth" if mode == "bluetooth" else "USB"
         if b.vid is not None and b.pid is not None:
             id_parts.append(f"{bus_tag} {b.vid:04X}:{b.pid:04X}")
         elif b.pid is not None:
@@ -1718,24 +1729,24 @@ class SettingPage(Page):
         self.r_id.set_visible(bool(id_parts))
         if id_parts:
             raw_id = "  ·  ".join(id_parts)
-            self.r_id.set_subtitle(_mask_bullets(raw_id) if self._privacy_masks.get("id", False) else raw_id)
+            self.r_id.set_subtitle(_mask_bullets(raw_id) if self._privacy_masks.get("id", True) else raw_id)
 
         serial_val = getattr(b, "serial", None) or (str(self._local_dev.get("serial") or "").strip() or None)
         self.r_serial.set_visible(bool(serial_val))
         if serial_val:
             self.r_serial.set_subtitle(
-                _mask_bullets(serial_val) if self._privacy_masks.get("serial", False) else serial_val
+                _mask_bullets(serial_val) if self._privacy_masks.get("serial", True) else serial_val
             )
 
         if self.r_local_certs is not None and self._local_certs_val:
             self.r_local_certs.set_subtitle(
                 _mask_bullets(self._local_certs_val)
-                if self._privacy_masks.get("certs", False)
+                if self._privacy_masks.get("certs", True)
                 else self._local_certs_val
             )
 
         has_dev = bool(has_conn or has_fw or id_parts or serial_val)
-        for row in (self.r_brand, self.r_line, self.r_model, self.r_version, self.r_specs):
+        for row in (self.r_details, self.r_specs):
             row.set_visible(has_dev)
 
         has_batt = b.battery is not None
@@ -1743,19 +1754,17 @@ class SettingPage(Page):
         if has_batt:
             pct, chg, mv = b.battery
             if b.state == "asleep":
-                self.r_batt.set_subtitle(f"{pct}%  ·  {tr('batt.asleep')}")
+                self.r_batt.set_subtitle(tr("batt.state.asleep"))
             else:
-                parts = [f"{pct}%"]
-                if 2800 <= mv <= 4500:
-                    parts.append(i18n.format_voltage(mv))
-                sub = "  ·  ".join(parts)
                 if chg:
-                    sub += tr("batt.full_suffix" if pct >= 100 else "batt.charging_suffix")
-                self.r_batt.set_subtitle(sub)
-            self.bar.set_value(pct)
-            for c in ("batt-ok", "batt-warn", "batt-bad"):
-                self.bar.remove_css_class(c)
-            self.bar.add_css_class("batt-ok" if pct > 40 else "batt-warn" if pct > 15 else "batt-bad")
+                    status_key = "batt.state.full" if pct >= 100 else "batt.state.charging"
+                else:
+                    status_key = "batt.state.discharging"
+                batt_parts = [tr(status_key)]
+                if 2800 <= mv <= 4500:
+                    batt_parts.append(i18n.format_voltage(mv))
+                self.r_batt.set_subtitle("  ·  ".join(batt_parts))
+            self.batt_chip.set_value(pct, chg, mv)
 
         wireless = mode == "dongle"
         self.sw_long.set_sensitive(wireless and b.long_range is not None)

@@ -196,6 +196,10 @@ STRINGS = {
         "pt": "  ·  carga completa",
         "zh": "  ·  已充满",
     },
+    "batt.state.charging": {"en": "Charging", "pt": "Carregando", "zh": "充电中"},
+    "batt.state.full": {"en": "Fully charged", "pt": "Carga completa", "zh": "已充满"},
+    "batt.state.discharging": {"en": "On battery", "pt": "Em uso", "zh": "使用中"},
+    "batt.state.asleep": {"en": "Sleeping", "pt": "Em repouso", "zh": "休眠中"},
 
     "wait.searching.title": {
         "en": "Searching for device…",
@@ -798,6 +802,41 @@ STRINGS = {
         "en": "Hardware version",
         "pt": "Versão do hardware",
         "zh": "硬件版本",
+    },
+    "set.device.details_group": {
+        "en": "Device details",
+        "pt": "Detalhes do dispositivo",
+        "zh": "设备详细信息",
+    },
+    "set.device.details_group_sub": {
+        "en": "Brand, model, firmware, identifier, and serial",
+        "pt": "Marca, modelo, firmware, identificação e série",
+        "zh": "品牌、型号、固件、标识与序列号",
+    },
+    "set.device.conn_usb_detail": {
+        "en": "USB-C cable (wired)",
+        "pt": "Cabo USB-C (com fio)",
+        "zh": "USB-C 数据线（有线）",
+    },
+    "set.device.conn_dongle_detail": {
+        "en": "2.4 GHz wireless receiver",
+        "pt": "Receptor sem fio 2,4 GHz",
+        "zh": "2.4 GHz 无线接收器",
+    },
+    "set.device.conn_bt_detail": {
+        "en": "Bluetooth 5.1 (read-only)",
+        "pt": "Bluetooth 5.1 (somente leitura)",
+        "zh": "蓝牙 5.1（仅查看）",
+    },
+    "set.device.conn_bt_queue_detail": {
+        "en": "Bluetooth 5.1 (queued sync)",
+        "pt": "Bluetooth 5.1 (edição em fila)",
+        "zh": "蓝牙 5.1（队列同步）",
+    },
+    "set.device.dongle_standby_detail": {
+        "en": "2.4 GHz receiver in standby",
+        "pt": "receptor 2,4 GHz em espera",
+        "zh": "2.4 GHz 接收器待机中",
     },
     "set.device.specs_group": {
         "en": "Technical specifications",
