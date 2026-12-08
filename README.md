@@ -87,7 +87,7 @@
    ```bash
    git clone https://github.com/Cambrith/redragon-m719.git
    cd redragon-m719
-   sudo cp udev/70-redragon-m719.rules /etc/udev/rules.d/
+   sudo cp udev/68-redragon-m719.rules /etc/udev/rules.d/
    sudo udevadm control --reload-rules
    sudo udevadm trigger
    ```
@@ -175,7 +175,7 @@ To preview and test the complete UI on Linux, macOS, or Windows without hardware
 │   ├── setup-macos.sh                 # Homebrew + hidapi installer for macOS
 │   └── setup-windows-msys2.sh         # MSYS2 UCRT64 dependency installer for Windows
 ├── udev/
-│   └── 70-redragon-m719.rules         # udev rule for non-root Linux /dev/hidraw* access
+│   └── 68-redragon-m719.rules         # udev rule for non-root Linux /dev/hidraw* access & MTP/autosuspend guard
 ├── native/
 │   ├── run.py                         # Cross-platform entry point
 │   ├── run.pyw                        # Windowless Windows entry point

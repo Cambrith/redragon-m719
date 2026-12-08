@@ -256,9 +256,9 @@ STRINGS = {
         "zh": "未检测到红龙鼠标或接收器 (USB 3554:F5D5 / 3554:F55E)。",
     },
     "err.permission": {
-        "en": "Permission denied accessing {path}. Install the udev rule (70-redragon-m719.rules) and reconnect the device.",
-        "pt": "Permissão negada ao acessar {path}. Instale a regra udev (70-redragon-m719.rules) e reconecte o dispositivo.",
-        "zh": "访问 {path} 权限不足。请安装 udev 规则 (70-redragon-m719.rules) 并重新插拔设备。",
+        "en": "Permission denied accessing {path}. Install the udev rule (68-redragon-m719.rules) and reconnect the device.",
+        "pt": "Permissão negada ao acessar {path}. Instale a regra udev (68-redragon-m719.rules) e reconecte o dispositivo.",
+        "zh": "访问 {path} 权限不足。请安装 udev 规则 (68-redragon-m719.rules) 并重新插拔设备。",
     },
     "err.hidapi_missing": {
         "en": "The hidapi library is not installed. Run: pip install hidapi",

@@ -3,4 +3,5 @@
 KERNEL=="hidraw*", ATTRS{idVendor}=="3554", MODE="0660", TAG+="uaccess"
 
 # Evita sondagens desnecessárias (MTP / ModemManager) e autosuspend USB no chipset Compx
-ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="3554", ENV{MTP_NO_PROBE}="1", ENV{ID_MM_DEVICE_IGNORE}="1", TEST=="power/control", ATTR{power/control}="on"
+# Prioridade 68 garante execução antes de 69-libmtp.rules, 73-seat-late.rules e 77-mm-*.rules
+ACTION=="add|bind|change", SUBSYSTEM=="usb", ATTR{idVendor}=="3554", ENV{MTP_NO_PROBE}="1", ENV{ID_MM_DEVICE_IGNORE}="1", TEST=="power/control", ATTR{power/control}="on"

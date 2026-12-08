@@ -8,7 +8,7 @@ Obtido lendo o app original (`app/Mouse Drive Beta.exe`, .NET Framework 4.x com 
 | Receptor `3554:F5D5` | hidraw0 (iface 0): teclado de 6 teclas. hidraw1 (iface 1): mouse (ID 1), vendor 0xff03 (ID 2, 7 B), consumer (ID 5), sistema (ID 3), **configuração vendor 0xff02 (ID 8, entrada e saída de 16 B)**, feature vendor 0xff04 (ID 6, 7 B) | usar `/dev/hidraw1` |
 | Mouse por cabo `3554:F55E` | hidraw3 (iface 0): teclado + LEDs. hidraw4 (iface 1): vendor 0xff05 (ID 16, 7 B), 0xff03 (ID 2), consumer, sistema, **configuração 0xff02 (ID 8)**, feature 0xff04 (ID 6). hidraw5 (iface 2): mouse | usar `/dev/hidraw4` |
 
-O app nativo procura por `/dev/hidraw*` com vendor 3554 e que declare o Report ID 8. O udev precisa de `TAG+="uaccess"` para o vendor 3554 (`/etc/udev/rules.d/70-redragon-m719.rules`).
+O app nativo procura por `/dev/hidraw*` com vendor 3554 e que declare o Report ID 8. O udev precisa de `TAG+="uaccess"` para o vendor 3554 (`/etc/udev/rules.d/68-redragon-m719.rules`).
 
 ## Pacote (17 bytes)
 ```
