@@ -1019,7 +1019,7 @@ class MacroPage(Page):
             )
             if self._is_slot_unsaved(idx):
                 sub += "  ·  ●"
-            row = Adw.ActionRow(title=m.name or f"Macro {idx + 1}", subtitle=sub)
+            row = Adw.ActionRow(title=m.name or tr("macro.default_name", n=idx + 1), subtitle=sub)
             num = Gtk.Label(label=str(idx + 1))
             num.add_css_class("slot-pill")
             num.set_valign(Gtk.Align.CENTER)
@@ -1183,7 +1183,7 @@ class MacroPage(Page):
         self.stop_rec()
         for i, m in enumerate(self.macros):
             if not m.events and i != self.draft_slot:
-                self.macros[i] = Macro(f"Macro {i + 1}", [])
+                self.macros[i] = Macro(tr("macro.default_name", n=i + 1), [])
                 self.draft_slot = i
                 self.sel = i
                 self._fill_macros()
@@ -1309,7 +1309,7 @@ class MacroPage(Page):
             return
         self.stop_rec()
         m = self.macros[self.sel]
-        m.name = self.name_entry.get_text().strip()[:29] or f"Macro {self.sel + 1}"
+        m.name = self.name_entry.get_text().strip()[:29] or tr("macro.default_name", n=self.sel + 1)
         if len(m.events) < 2:
             self.ctx.toast(tr("macro.toast.min"))
             return

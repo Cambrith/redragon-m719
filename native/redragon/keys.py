@@ -172,14 +172,14 @@ def event_parts(e):
     if e.type == EV_DELAY:
         return "delay", tr("macro.ev.delay")
     if e.type == EV_MODIFIER:
-        name = format_mods(e.value) or f"mod {e.value:#x}"
+        name = format_mods(e.value) or tr("ev.mod", code=f"{e.value:#x}")
         return ("key_down" if e.state == 0 else "key_up"), name
     if e.type == EV_KEY:
         name = hid_name(e.value, tr("ev.key", code=f"{e.value:#04x}"))
         return ("key_down" if e.state == 0 else "key_up"), name
     if e.type == EV_MOUSE:
         k = _MOUSE_KEYS.get(e.value)
-        name = tr(k) if k else f"mouse {e.value}"
+        name = tr(k) if k else tr("ev.mouse", code=e.value)
         return ("mouse_down" if e.state == 0 else "mouse_up"), name
     return "key_down", tr("ev.type_val", t=e.type, v=e.value)
 
@@ -190,12 +190,12 @@ def event_text(e):
     if e.type == EV_DELAY:
         return tr("ev.delay", ms=e.delay)
     if e.type == EV_MODIFIER:
-        name = format_mods(e.value) or f"mod {e.value:#x}"
+        name = format_mods(e.value) or tr("ev.mod", code=f"{e.value:#x}")
     elif e.type == EV_KEY:
         name = hid_name(e.value, tr("ev.key", code=f"{e.value:#04x}"))
     elif e.type == EV_MOUSE:
         k = _MOUSE_KEYS.get(e.value)
-        name = tr(k) if k else f"mouse {e.value}"
+        name = tr(k) if k else tr("ev.mouse", code=e.value)
     else:
         name = tr("ev.type_val", t=e.type, v=e.value)
     txt = f"{arrow} {name}"
@@ -280,7 +280,7 @@ def describe_key(fn, macros=None, shortcut=None):
         name = ""
         if macros and fn.p1 < len(macros):
             name = macros[fn.p1].name
-        return f"Macro: {name or fn.p1 + 1}"
+        return tr("desc.macro_prefix", name=name or fn.p1 + 1)
     for grp, items in SUB_FUNCTIONS.items():
         for key, t, val in items:
             if t == fn.type and val == v and grp != "media":
