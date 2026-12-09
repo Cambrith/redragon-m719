@@ -37,7 +37,7 @@ STRINGS = {
     "tab.buttons": {"en": "Buttons", "pt": "Botões", "zh": "按键"},
     "tab.sensor": {"en": "Sensor", "pt": "Sensor", "zh": "传感器"},
     "tab.macros": {"en": "Macros", "pt": "Macros", "zh": "宏"},
-    "tab.light": {"en": "Lighting", "pt": "Luz", "zh": "灯光"},
+    "tab.light": {"en": "Lighting", "pt": "Iluminação", "zh": "灯光"},
     "tab.settings": {"en": "Settings", "pt": "Ajustes", "zh": "设置"},
 
     # ---- Duration units (value stored in hardware as multiples of 10 seconds)
@@ -483,7 +483,7 @@ STRINGS = {
         "zh": "硬件快捷键：滚轮 + 左侧前进键",
     },
 
-    "sensor.group.title": {"en": "Sensor", "pt": "Sensor", "zh": "传感器"},
+    "sensor.group.title": {"en": "Tracking", "pt": "Rastreamento", "zh": "追踪参数"},
     "sensor.mode": {"en": "Operating mode", "pt": "Modo de operação", "zh": "工作模式"},
     "sensor.mode.lp": {"en": "LP (low power)", "pt": "LP (baixo consumo)", "zh": "LP（低功耗模式）"},
     "sensor.mode.hp": {"en": "HP (high performance)", "pt": "HP (alto desempenho)", "zh": "HP（高性能模式）"},
@@ -697,7 +697,7 @@ STRINGS = {
     "light.color.b": {"en": "Blue", "pt": "Azul", "zh": "蓝 (B)"},
 
     # ---- Settings page
-    "set.buttons.title": {"en": "Buttons", "pt": "Botões", "zh": "按键"},
+    "set.buttons.title": {"en": "Clicks and response", "pt": "Cliques e resposta", "zh": "按键响应"},
     "set.debounce": {"en": "Debounce time", "pt": "Tempo de debounce", "zh": "按键去抖时间"},
     "set.debounce_sub": {
         "en": "Very low values may cause unintended double-clicking",
@@ -968,7 +968,7 @@ STRINGS = {
         "zh": "指针速度、加速以及操作系统鼠标偏好设置",
     },
 
-    "set.cfg.title": {"en": "Configuration", "pt": "Configuração", "zh": "配置文件"},
+    "set.cfg.title": {"en": "Profiles and reset", "pt": "Perfis e restauração", "zh": "配置与恢复"},
     "set.cfg.export": {
         "en": "Export configuration",
         "pt": "Exportar configuração",
