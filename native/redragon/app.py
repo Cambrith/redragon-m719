@@ -481,11 +481,13 @@ class MainWindow(Adw.ApplicationWindow):
             "reading": tr("wait.reading.title"),
             "offline": tr("wait.offline.title"),
             "waking": tr("wait.waking.title"),
+            "asleep": tr("wait.waking.title"),
         }
         default_subs = {
             "searching": tr("wait.searching.sub"),
             "reading": tr("wait.reading.sub"),
             "waking": tr("wait.waking.sub"),
+            "asleep": tr("wait.waking.sub"),
         }
         self.wait_title.set_text(titles.get(state, state))
         self.wait_sub.set_text(default_subs.get(state, text or ""))
@@ -611,23 +613,13 @@ class MainWindow(Adw.ApplicationWindow):
                     kind="bt",
                     duration_ms=8000,
                 )
-        elif state == "asleep":
-            if self.notice.get_reveal_child():
-                self.notice.dismiss()
-            else:
-                self.notice.show_notice(
-                    tr("notice.asleep.title"),
-                    tr("notice.asleep.body"),
-                    kind="warn",
-                    duration_ms=6000,
-                )
         elif state == "ready":
             self.ctx.select_tab(4)
 
     def _sync_ui_mode(self):
         state = self._last_state[0]
         has_flash = self.backend.flash is not None
-        editable = state in ("ready", "asleep", "bluetooth") and has_flash
+        editable = state in ("ready", "bluetooth") and has_flash
         self.conn_chip.update_state(state, self.backend.conn_mode, has_flash, self.backend.has_staged)
         for p in self.pages:
             p.set_hardware_editable(editable, has_flash)
@@ -639,20 +631,11 @@ class MainWindow(Adw.ApplicationWindow):
             prev_state = self._prev_state_name
             self._prev_state_name = state
             self._last_state = (state, text)
-            if state in ("ready", "asleep", "bluetooth"):
+            if state in ("ready", "bluetooth"):
                 self._cancel_boot_timer()
                 self.wait_ring.set_running(False)
                 self.root_stack.set_visible_child_name("main")
-                if state == "asleep":
-                    self.batt.set_unknown(tr("batt.asleep"))
-                    if prev_state != "asleep":
-                        self.notice.show_notice(
-                            tr("notice.asleep.title"),
-                            tr("notice.asleep.body"),
-                            kind="warn",
-                            duration_ms=6000,
-                        )
-                elif state == "bluetooth":
+                if state == "bluetooth":
                     self.pages[2].stop_rec()
                     if self.backend.battery is not None:
                         self.batt.set_value(*self.backend.battery)
@@ -666,9 +649,11 @@ class MainWindow(Adw.ApplicationWindow):
                 self._sync_ui_mode()
                 self.pages[4].refresh_info()
             else:
+                if state == "asleep":
+                    self.pages[2].stop_rec()
                 self.notice.dismiss()
                 self._apply_wait_texts(state, text)
-                self.batt.set_unknown("—")
+                self.batt.set_unknown(tr("batt.asleep") if state == "asleep" else "—")
                 self._sync_ui_mode()
                 if state == "searching" and self.root_stack.get_visible_child_name() == "boot" and self._boot_timer:
                     pass

@@ -1800,7 +1800,9 @@ class SettingPage(Page):
                 self.lb_batt_volt.set_visible(False)
 
             self.r_batt.set_subtitle("  ·  ".join(sub_parts))
-            self.lb_batt_pct.set_text(i18n.format_percent(exact_pct, 2))
+            self.lb_batt_pct.set_text(
+                i18n.format_percent(exact_pct, 2) if has_mv else f"{pct}%"
+            )
             for c in ("batt-ok", "batt-warn", "batt-bad", "batt-low", "batt-crit"):
                 self.lb_batt_pct.remove_css_class(c)
             if exact_pct <= 10.0:

@@ -200,7 +200,11 @@ STRINGS = {
     "batt.state.full": {"en": "Fully charged", "pt": "Carga completa", "zh": "已充满"},
     "batt.state.discharging": {"en": "On battery", "pt": "Em uso", "zh": "使用中"},
     "batt.state.asleep": {"en": "Sleeping", "pt": "Em repouso", "zh": "休眠中"},
-    "batt.source.ble": {"en": "BLE telemetry", "pt": "Telemetria BLE", "zh": "BLE 电量遥测"},
+    "batt.source.ble": {
+        "en": "BLE telemetry (firmware estimate)",
+        "pt": "Telemetria BLE (estimativa do firmware)",
+        "zh": "BLE 遥测（固件估算）",
+    },
 
     "wait.searching.title": {
         "en": "Searching for device…",
@@ -228,9 +232,9 @@ STRINGS = {
         "zh": "鼠标已关闭或处于休眠状态",
     },
     "wait.waking.sub": {
-        "en": "The wireless receiver is connected, but the mouse isn't responding. Turn it on, move it, or press any button to reconnect.",
-        "pt": "O receptor sem fio está conectado, mas o mouse não responde. Ligue o mouse, movimente-o ou pressione qualquer botão para reconectar.",
-        "zh": "已检测到无线接收器，但鼠标未响应。请打开电源开关、移动鼠标或点击任意按键以重新连接。",
+        "en": "The wireless receiver is connected, but the mouse isn't responding. It may be powered off, asleep, or out of battery — move it, press a button, check the switch, or connect the USB cable.",
+        "pt": "O receptor sem fio está conectado, mas o mouse não responde. Ele pode estar desligado, em repouso ou descarregado — movimente-o, pressione um botão, verifique a chave ou conecte o cabo USB.",
+        "zh": "已检测到无线接收器，但鼠标未响应。鼠标可能已关机、处于休眠状态或电量耗尽 — 请移动鼠标、点击按键、检查电源开关或连接 USB 数据线。",
     },
     "wait.offline.title": {
         "en": "Device not found",

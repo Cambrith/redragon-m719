@@ -476,7 +476,7 @@ class Backend:
     def _register_miss(self):
         self._sleep_misses += 1
         if self._sleep_misses >= SLEEP_MISSES and self.state != "asleep":
-            self._set_state("asleep", tr("banner.asleep"))
+            self._set_state("asleep", tr("wait.waking.sub"))
 
     def _lost(self, msg):
         GLib.idle_add(self._cancel_save_source)

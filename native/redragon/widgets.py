@@ -1339,7 +1339,7 @@ class SyncRing(Gtk.DrawingArea):
         self.state = state
         if state != "reading":
             self._target = self._prog = 0.0
-        self.set_running(state in ("searching", "reading", "waking"))
+        self.set_running(state in ("searching", "reading", "waking", "asleep"))
         self.queue_draw()
 
     def set_progress(self, fraction):
@@ -1451,7 +1451,7 @@ class SyncRing(Gtk.DrawingArea):
             cr.set_source_rgb(1.0, 0.18, 0.15)
             cr.fill()
 
-        elif self.state == "waking":
+        elif self.state in ("waking", "asleep"):
             pulse = 0.45 + 0.55 * (0.5 + 0.5 * math.sin(self._phase * 0.8 * math.tau))
             cr.set_line_width(3.8)
             cr.new_sub_path()
