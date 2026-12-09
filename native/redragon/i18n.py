@@ -170,6 +170,11 @@ STRINGS = {
         "pt": "Clique para ver informações do dispositivo",
         "zh": "点击查看设备信息",
     },
+    "chip.tip.usb_with_dongle": {
+        "en": "USB cable (active)  ·  Wireless receiver ready (standby)",
+        "pt": "Cabo USB (ativo)  ·  Receptor sem fio pronto (em espera)",
+        "zh": "USB 数据线（当前）  ·  无线接收器已就绪（待机）",
+    },
     "chip.tip.reading": {
         "en": "Loading configuration…",
         "pt": "Carregando configurações…",
@@ -972,6 +977,26 @@ STRINGS = {
         "en": "Pointer speed, acceleration, and OS mouse preferences",
         "pt": "Velocidade do ponteiro, aceleração e preferências do sistema operacional",
         "zh": "指针速度、加速以及操作系统鼠标偏好设置",
+    },
+    "set.sys.mouse_sub_select": {
+        "en": "In {de}, select “{device}”",
+        "pt": "No {de}, selecione “{device}”",
+        "zh": "在 {de} 中选择“{device}”",
+    },
+    "set.sys.mouse_sub_global": {
+        "en": "Pointer speed and acceleration ({de}, applies to all mice)",
+        "pt": "Velocidade e aceleração do ponteiro ({de}, aplica-se a todos os mouses)",
+        "zh": "指针速度与加速（{de}，应用于所有鼠标）",
+    },
+    "set.sys.mouse_toast_select": {
+        "en": "In {de}, select “{device}” in the device list.",
+        "pt": "No {de}, selecione “{device}” na lista de dispositivos.",
+        "zh": "请在 {de} 的设备列表中选择“{device}”。",
+    },
+    "set.sys.mouse_toast_global": {
+        "en": "Opened {de} mouse settings. Changes apply to the active mouse.",
+        "pt": "Configurações de mouse ({de}) abertas. Os ajustes valem para o mouse ativo.",
+        "zh": "已打开 {de} 鼠标设置，调整将应用于当前鼠标。",
     },
 
     "set.cfg.title": {"en": "Profiles and reset", "pt": "Perfis e restauração", "zh": "配置与恢复"},

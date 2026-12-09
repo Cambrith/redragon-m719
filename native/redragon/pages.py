@@ -1651,10 +1651,17 @@ class SettingPage(Page):
         if platform_utils.autostart_supported():
             self.sw_auto = switch_row(tr("set.sys.autostart"), self._autostart, tr("set.sys.autostart_sub"))
             self.g_sys.add(self.sw_auto)
-        mouse_info = platform_utils.detect_mouse_settings()
-        if mouse_info is not None:
-            self.g_sys.add(action_button(tr(mouse_info["label_key"]), tr("common.open"),
-                                         mouse_info["open"], tr(mouse_info["sub_key"])))
+        self._mouse_info = platform_utils.detect_mouse_settings()
+        self.r_sys_mouse = None
+        if self._mouse_info is not None:
+            self.r_sys_mouse = action_button(
+                tr(self._mouse_info["label_key"]),
+                tr("common.open"),
+                self._open_system_mouse_settings,
+                tr(self._mouse_info["sub_key"]),
+            )
+            self.r_sys_mouse.set_use_markup(False)
+            self.g_sys.add(self.r_sys_mouse)
         right.append(self.g_sys)
 
         self.g_cfg = group(tr("set.cfg.title"))
@@ -1667,6 +1674,7 @@ class SettingPage(Page):
         self.g_cfg.add(self.r_reset)
         left.append(self.g_cfg)
         self.sw_auto_state()
+        self._refresh_sys_mouse_hint()
 
     def _on_layout_mode(self, mode):
         self._apply_two_col(self._cols, mode)
@@ -1783,6 +1791,46 @@ class SettingPage(Page):
         self.sw_long.set_sensitive(wireless and b.long_range is not None)
         if b.long_range is not None:
             set_switch(self.sw_long, b.long_range)
+        self._refresh_sys_mouse_hint()
+
+    def _active_sys_mouse_device(self) -> str | None:
+        b = self.ctx.backend
+        mode = b.conn_mode or (
+            "usb" if b.pid == 0xF55E
+            else "dongle" if b.pid == 0xF5D5
+            else "bluetooth" if b.pid == BT_PID
+            else None
+        )
+        return platform_utils.detect_linux_mouse_input_name(b.vid, b.pid, mode)
+
+    def _refresh_sys_mouse_hint(self):
+        if self.r_sys_mouse is None or self._mouse_info is None:
+            return
+        if self._mouse_info.get("per_device_picker"):
+            dev_name = self._active_sys_mouse_device()
+            if dev_name:
+                self.r_sys_mouse.set_subtitle(
+                    tr("set.sys.mouse_sub_select", de=self._mouse_info["de_name"], device=dev_name)
+                )
+            else:
+                self.r_sys_mouse.set_subtitle(tr("set.sys.mouse_sub"))
+        else:
+            self.r_sys_mouse.set_subtitle(
+                tr("set.sys.mouse_sub_global", de=self._mouse_info["de_name"])
+            )
+
+    def _open_system_mouse_settings(self):
+        if self._mouse_info is None:
+            return
+        if self._mouse_info["open"]():
+            if self._mouse_info.get("per_device_picker"):
+                dev_name = self._active_sys_mouse_device()
+                if dev_name:
+                    self.ctx.toast(
+                        tr("set.sys.mouse_toast_select", de=self._mouse_info["de_name"], device=dev_name)
+                    )
+                    return
+            self.ctx.toast(tr("set.sys.mouse_toast_global", de=self._mouse_info["de_name"]))
 
     def refresh_battery(self):
         b = self.ctx.backend

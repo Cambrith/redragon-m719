@@ -1,4 +1,5 @@
 """Detecção de ambiente gráfico e abstrações multiplataforma (Linux / Windows / macOS)."""
+import glob
 import os
 import plistlib
 import shutil
@@ -14,16 +15,66 @@ LAUNCHAGENT_MAC = os.path.expanduser(f"~/Library/LaunchAgents/{APP_ID}.plist")
 WIN_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 _LINUX_DE_MOUSE = (
-    ("kde", ("kde", "plasma"), [["kcmshell6", "kcm_mouse"], ["kcmshell5", "kcm_mouse"], ["systemsettings", "kcm_mouse"]]),
-    ("gnome", ("gnome", "ubuntu", "pop", "budgie", "zorin"), [["gnome-control-center", "mouse"]]),
-    ("xfce", ("xfce",), [["xfce4-mouse-settings"]]),
-    ("cinnamon", ("cinnamon",), [["cinnamon-settings", "mouse"]]),
-    ("mate", ("mate",), [["mate-mouse-properties"]]),
-    ("lxqt", ("lxqt",), [["lxqt-config-input"]]),
-    ("cosmic", ("cosmic",), [["cosmic-settings", "mouse"], ["cosmic-settings"]]),
-    ("pantheon", ("pantheon", "elementary"), [["io.elementary.settings", "settings://input/mouse"], ["switchboard", "settings://input/mouse"]]),
-    ("deepin", ("deepin", "dde"), [["dde-control-center", "-m", "mouse"]]),
+    ("kde", ("kde", "plasma"), "KDE Plasma", True, [["kcmshell6", "kcm_mouse"], ["kcmshell5", "kcm_mouse"], ["systemsettings", "kcm_mouse"]]),
+    ("gnome", ("gnome", "ubuntu", "pop", "budgie", "zorin"), None, False, [["gnome-control-center", "mouse"]]),
+    ("xfce", ("xfce",), "XFCE", True, [["xfce4-mouse-settings"]]),
+    ("cinnamon", ("cinnamon",), "Cinnamon", False, [["cinnamon-settings", "mouse"]]),
+    ("mate", ("mate",), "MATE", False, [["mate-mouse-properties"]]),
+    ("lxqt", ("lxqt",), "LXQt", False, [["lxqt-config-input"]]),
+    ("cosmic", ("cosmic",), "COSMIC", False, [["cosmic-settings", "mouse"], ["cosmic-settings"]]),
+    ("pantheon", ("pantheon", "elementary"), "Pantheon", False, [["io.elementary.settings", "settings://input/mouse"], ["switchboard", "settings://input/mouse"]]),
+    ("deepin", ("deepin", "dde"), "Deepin", False, [["dde-control-center", "-m", "mouse"]]),
 )
+
+
+def _gnome_variant_name(de_lower: str) -> str:
+    for tok, label in (
+        ("ubuntu", "Ubuntu"),
+        ("pop", "Pop!_OS"),
+        ("zorin", "Zorin OS"),
+        ("budgie", "Budgie"),
+    ):
+        if tok in de_lower:
+            return label
+    return "GNOME"
+
+
+def detect_linux_mouse_input_name(
+    vid=None,
+    pid=None,
+    conn_mode=None,
+    sys_input_dir="/sys/class/input",
+    platform_override=None,
+) -> str | None:
+    """Resolve o nome do dispositivo apontador (REL_X | REL_Y) no sysfs Linux ou fallback por modo."""
+    plat = platform_override if platform_override is not None else sys.platform
+    if (plat.startswith("linux") or sys_input_dir != "/sys/class/input") and vid is not None and pid is not None:
+        for dev_dir in sorted(glob.glob(os.path.join(sys_input_dir, "event*", "device"))):
+            try:
+                with open(os.path.join(dev_dir, "id", "vendor"), encoding="utf-8", errors="ignore") as fh:
+                    v = int(fh.read().strip(), 16)
+                with open(os.path.join(dev_dir, "id", "product"), encoding="utf-8", errors="ignore") as fh:
+                    p = int(fh.read().strip(), 16)
+                if v != vid or p != pid:
+                    continue
+                with open(os.path.join(dev_dir, "capabilities", "rel"), encoding="utf-8", errors="ignore") as fh:
+                    rel_parts = fh.read().strip().split()
+                if not rel_parts or (int(rel_parts[-1], 16) & 0x03) != 0x03:
+                    continue
+                with open(os.path.join(dev_dir, "name"), encoding="utf-8", errors="ignore") as fh:
+                    name = fh.read().strip()
+                if name:
+                    return name
+            except (OSError, ValueError):
+                continue
+
+    if pid == 0xF55E or conn_mode == "usb":
+        return "Compx 3-mode mouse"
+    if pid == 0xF5D5 or conn_mode == "dongle":
+        return "CX 2.4G Wireless Receiver Mouse"
+    if pid == 0xFA67 or conn_mode == "bluetooth":
+        return "BT5.1 Mouse"
+    return None
 
 
 def _repo_native_dir():
@@ -97,6 +148,8 @@ def detect_mouse_settings(desktop_override=None, platform_override=None, which_f
     if plat == "win32" and desktop_override is None:
         return {
             "env": "windows",
+            "de_name": "Windows",
+            "per_device_picker": False,
             "cmds": [["ms-settings:mousetouchpad"], ["control", "main.cpl"]],
             "label_key": "set.sys.mouse",
             "sub_key": "set.sys.mouse_sub",
@@ -110,6 +163,8 @@ def detect_mouse_settings(desktop_override=None, platform_override=None, which_f
         ]
         return {
             "env": "macos",
+            "de_name": "macOS",
+            "per_device_picker": False,
             "cmds": cmds,
             "label_key": "set.sys.mouse",
             "sub_key": "set.sys.mouse_sub",
@@ -122,10 +177,12 @@ def detect_mouse_settings(desktop_override=None, platform_override=None, which_f
         else f"{os.environ.get('XDG_CURRENT_DESKTOP', '')} {os.environ.get('DESKTOP_SESSION', '')}"
     ).lower()
 
-    for env_id, tokens, cmds in _LINUX_DE_MOUSE:
+    for env_id, tokens, de_label, per_device_picker, cmds in _LINUX_DE_MOUSE:
         if any(tok in de for tok in tokens) and any(which(c[0]) for c in cmds):
             return {
                 "env": env_id,
+                "de_name": de_label or _gnome_variant_name(de),
+                "per_device_picker": per_device_picker,
                 "cmds": cmds,
                 "label_key": "set.sys.mouse",
                 "sub_key": "set.sys.mouse_sub",

@@ -2019,6 +2019,7 @@ class ConnChip(Gtk.Button):
         self.set_visible(False)
         self._mode = None
         self._has_staged = False
+        self._dongle_standby = False
         self._on_click = on_click
 
         self.area = Gtk.DrawingArea()
@@ -2029,8 +2030,10 @@ class ConnChip(Gtk.Button):
         self.set_child(self.area)
         self.connect("clicked", lambda *_: self._on_click() if self._on_click else None)
 
-    def update_state(self, state, conn_mode, has_flash, has_staged):
+    def update_state(self, state, conn_mode, has_flash, has_staged, dongle_present=False):
         self._has_staged = bool(has_staged)
+        self._dongle_standby = bool(state in ("ready", "reading") and conn_mode == "usb" and dongle_present)
+        self.area.set_content_width(48 if self._dongle_standby else 26)
         if state == "bluetooth":
             self._mode = "bluetooth"
             if has_staged:
@@ -2047,7 +2050,11 @@ class ConnChip(Gtk.Button):
             self.set_visible(True)
         elif state in ("ready", "reading") and conn_mode in ("usb", "dongle"):
             self._mode = conn_mode
-            base = tr("set.device.usb" if conn_mode == "usb" else "set.device.dongle")
+            base = (
+                tr("chip.tip.usb_with_dongle")
+                if self._dongle_standby
+                else tr("set.device.usb" if conn_mode == "usb" else "set.device.dongle")
+            )
             sub = tr("chip.tip.reading") if state == "reading" else tr("chip.tip.click_device")
             self.set_tooltip_text(f"{base}\n{sub}")
             self.set_visible(True)
@@ -2056,6 +2063,44 @@ class ConnChip(Gtk.Button):
             self.set_tooltip_text(None)
             self.set_visible(False)
         self.area.queue_draw()
+
+    def _draw_dongle(self, cr, cx, cy, alpha=0.96, scale=1.0):
+        # Sinal sem fio simétrico 2,4 GHz ((●))
+        cr.set_source_rgba(0.77, 0.78, 0.82, alpha)
+        cr.new_sub_path()
+        cr.arc(cx, cy, 1.8 * scale, 0, math.tau)
+        cr.fill()
+        cr.set_line_width(1.65 * scale)
+        for rad in (5.0 * scale, 8.4 * scale):
+            cr.new_sub_path()
+            cr.arc(cx, cy, rad, -0.35 * math.pi, 0.35 * math.pi)
+            cr.stroke()
+            cr.new_sub_path()
+            cr.arc(cx, cy, rad, 0.65 * math.pi, 1.35 * math.pi)
+            cr.stroke()
+
+    def _draw_usb(self, cr, cx, cy, alpha=0.96):
+        # Plugue USB vertical minimalista (~17 px de altura)
+        cr.set_source_rgba(0.80, 0.82, 0.86, alpha)
+        cr.set_line_width(1.6)
+        # Ponta metálica superior + 2 pinos discretos
+        cr.rectangle(cx - 3.2, cy - 8.4, 6.4, 4.2)
+        cr.stroke()
+        cr.new_sub_path()
+        cr.arc(cx - 1.3, cy - 6.3, 0.75, 0, math.tau)
+        cr.fill()
+        cr.new_sub_path()
+        cr.arc(cx + 1.3, cy - 6.3, 0.75, 0, math.tau)
+        cr.fill()
+        # Corpo arredondado do conector
+        _rounded_rect(cr, cx - 4.8, cy - 4.2, 9.6, 7.6, 2.0)
+        cr.stroke()
+        # Colarinho inferior e haste do cabo
+        _rounded_rect(cr, cx - 2.3, cy + 3.4, 4.6, 2.1, 0.8)
+        cr.fill()
+        cr.move_to(cx, cy + 5.5)
+        cr.line_to(cx, cy + 8.6)
+        cr.stroke()
 
     def _draw(self, _area, cr, w, h):
         cx, cy = w * 0.5, h * 0.5
@@ -2090,42 +2135,18 @@ class ConnChip(Gtk.Button):
                 cr.fill()
 
         elif self._mode == "dongle":
-            # Sinal sem fio simétrico 2,4 GHz ((●))
-            cr.set_source_rgba(0.77, 0.78, 0.82, 0.96)
-            cr.new_sub_path()
-            cr.arc(cx, cy, 1.8, 0, math.tau)
-            cr.fill()
-            cr.set_line_width(1.65)
-            for rad in (5.0, 8.4):
-                cr.new_sub_path()
-                cr.arc(cx, cy, rad, -0.35 * math.pi, 0.35 * math.pi)
-                cr.stroke()
-                cr.new_sub_path()
-                cr.arc(cx, cy, rad, 0.65 * math.pi, 1.35 * math.pi)
-                cr.stroke()
+            self._draw_dongle(cr, cx, cy, alpha=0.96, scale=1.0)
 
         elif self._mode == "usb":
-            # Plugue USB vertical minimalista (~17 px de altura)
-            cr.set_source_rgba(0.77, 0.78, 0.82, 0.96)
-            cr.set_line_width(1.6)
-            # Ponta metálica superior + 2 pinos discretos
-            cr.rectangle(cx - 3.2, cy - 8.4, 6.4, 4.2)
-            cr.stroke()
-            cr.new_sub_path()
-            cr.arc(cx - 1.3, cy - 6.3, 0.75, 0, math.tau)
-            cr.fill()
-            cr.new_sub_path()
-            cr.arc(cx + 1.3, cy - 6.3, 0.75, 0, math.tau)
-            cr.fill()
-            # Corpo arredondado do conector
-            _rounded_rect(cr, cx - 4.8, cy - 4.2, 9.6, 7.6, 2.0)
-            cr.stroke()
-            # Colarinho inferior e haste do cabo
-            _rounded_rect(cr, cx - 2.3, cy + 3.4, 4.6, 2.1, 0.8)
-            cr.fill()
-            cr.move_to(cx, cy + 5.5)
-            cr.line_to(cx, cy + 8.6)
-            cr.stroke()
+            if self._dongle_standby:
+                self._draw_usb(cr, 10.5, cy, alpha=0.96)
+                cr.new_sub_path()
+                cr.arc(21.0, cy, 1.05, 0, math.tau)
+                cr.set_source_rgba(0.68, 0.70, 0.76, 0.45)
+                cr.fill()
+                self._draw_dongle(cr, 34.5, cy, alpha=0.62, scale=0.92)
+            else:
+                self._draw_usb(cr, cx, cy, alpha=0.96)
 
         elif self._mode == "asleep":
             # Lua crescente preenchida (~13 px de diâmetro)

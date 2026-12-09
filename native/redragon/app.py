@@ -638,7 +638,13 @@ class MainWindow(Adw.ApplicationWindow):
         state = self._last_state[0]
         has_flash = self.backend.flash is not None
         editable = state in ("ready", "bluetooth") and has_flash
-        self.conn_chip.update_state(state, self.backend.conn_mode, has_flash, self.backend.has_staged)
+        self.conn_chip.update_state(
+            state,
+            self.backend.conn_mode,
+            has_flash,
+            self.backend.has_staged,
+            self.backend.dongle_present,
+        )
         for p in self.pages:
             p.set_hardware_editable(editable, has_flash)
 
