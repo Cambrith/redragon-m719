@@ -175,6 +175,11 @@ STRINGS = {
         "pt": "Cabo USB (ativo)  ·  Receptor sem fio pronto (em espera)",
         "zh": "USB 数据线（当前）  ·  无线接收器已就绪（待机）",
     },
+    "chip.tip.bt_with_dongle": {
+        "en": "Bluetooth (active)  ·  Wireless receiver ready (standby)",
+        "pt": "Bluetooth (ativo)  ·  Receptor sem fio pronto (em espera)",
+        "zh": "蓝牙（当前）  ·  无线接收器已就绪（待机）",
+    },
     "chip.tip.reading": {
         "en": "Loading configuration…",
         "pt": "Carregando configurações…",

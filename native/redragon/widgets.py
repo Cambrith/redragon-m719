@@ -2032,11 +2032,21 @@ class ConnChip(Gtk.Button):
 
     def update_state(self, state, conn_mode, has_flash, has_staged, dongle_present=False):
         self._has_staged = bool(has_staged)
-        self._dongle_standby = bool(state in ("ready", "reading") and conn_mode == "usb" and dongle_present)
+        self._dongle_standby = bool(
+            dongle_present and (
+                (state in ("ready", "reading") and conn_mode == "usb")
+                or state == "bluetooth"
+            )
+        )
         self.area.set_content_width(48 if self._dongle_standby else 26)
         if state == "bluetooth":
             self._mode = "bluetooth"
-            if has_staged:
+            if self._dongle_standby:
+                if has_staged:
+                    tip = f"{tr('chip.tip.bt_with_dongle')}  ·  {tr('pill.bt_queue')}\n{tr('chip.tip.click_queue')}"
+                else:
+                    tip = f"{tr('chip.tip.bt_with_dongle')}\n{tr('chip.tip.click_details')}"
+            elif has_staged:
                 tip = f"{tr('set.device.bluetooth_queue')}  ·  {tr('pill.bt_queue')}\n{tr('chip.tip.click_queue')}"
             elif has_flash:
                 tip = f"{tr('set.device.bluetooth_queue')}\n{tr('chip.tip.click_details')}"
@@ -2063,6 +2073,21 @@ class ConnChip(Gtk.Button):
             self.set_tooltip_text(None)
             self.set_visible(False)
         self.area.queue_draw()
+
+    def _draw_bluetooth(self, cr, bx, cy):
+        # Runa vetorial Bluetooth nítida e proporcional à bateria
+        dx = 4.4
+        dy = 7.4
+        my = 3.7
+        cr.set_line_width(1.9)
+        cr.set_source_rgb(0.45, 0.69, 1.0)
+        cr.move_to(bx - dx * 0.85, cy - my)
+        cr.line_to(bx + dx, cy + my)
+        cr.line_to(bx, cy + dy)
+        cr.line_to(bx, cy - dy)
+        cr.line_to(bx + dx, cy - my)
+        cr.line_to(bx - dx * 0.85, cy + my)
+        cr.stroke()
 
     def _draw_dongle(self, cr, cx, cy, alpha=0.96, scale=1.0):
         # Sinal sem fio simétrico 2,4 GHz ((●))
@@ -2108,31 +2133,36 @@ class ConnChip(Gtk.Button):
         cr.set_line_join(cairo.LINE_JOIN_ROUND)
 
         if self._mode == "bluetooth":
-            # Runa vetorial Bluetooth nítida e proporcional à bateria
-            bx = cx - (1.4 if self._has_staged else 0.0)
-            dx = 4.4
-            dy = 7.4
-            my = 3.7
-            cr.set_line_width(1.9)
-            cr.set_source_rgb(0.45, 0.69, 1.0)
-            cr.move_to(bx - dx * 0.85, cy - my)
-            cr.line_to(bx + dx, cy + my)
-            cr.line_to(bx, cy + dy)
-            cr.line_to(bx, cy - dy)
-            cr.line_to(bx + dx, cy - my)
-            cr.line_to(bx - dx * 0.85, cy + my)
-            cr.stroke()
-
-            if self._has_staged:
-                dot_x, dot_y = w - 3.8, 3.8
+            if self._dongle_standby:
+                self._draw_bluetooth(cr, 10.5, cy)
+                if self._has_staged:
+                    dot_x, dot_y = 17.2, 4.4
+                    cr.new_sub_path()
+                    cr.arc(dot_x, dot_y, 3.1, 0, math.tau)
+                    cr.set_source_rgba(0.05, 0.05, 0.07, 0.95)
+                    cr.fill()
+                    cr.new_sub_path()
+                    cr.arc(dot_x, dot_y, 2.2, 0, math.tau)
+                    cr.set_source_rgb(1.0, 0.76, 0.28)
+                    cr.fill()
                 cr.new_sub_path()
-                cr.arc(dot_x, dot_y, 3.6, 0, math.tau)
-                cr.set_source_rgba(0.05, 0.05, 0.07, 0.95)
+                cr.arc(21.5, cy, 1.05, 0, math.tau)
+                cr.set_source_rgba(0.68, 0.70, 0.76, 0.45)
                 cr.fill()
-                cr.new_sub_path()
-                cr.arc(dot_x, dot_y, 2.6, 0, math.tau)
-                cr.set_source_rgb(1.0, 0.76, 0.28)
-                cr.fill()
+                self._draw_dongle(cr, 34.8, cy, alpha=0.62, scale=0.92)
+            else:
+                bx = cx - (1.4 if self._has_staged else 0.0)
+                self._draw_bluetooth(cr, bx, cy)
+                if self._has_staged:
+                    dot_x, dot_y = w - 3.8, 3.8
+                    cr.new_sub_path()
+                    cr.arc(dot_x, dot_y, 3.6, 0, math.tau)
+                    cr.set_source_rgba(0.05, 0.05, 0.07, 0.95)
+                    cr.fill()
+                    cr.new_sub_path()
+                    cr.arc(dot_x, dot_y, 2.6, 0, math.tau)
+                    cr.set_source_rgb(1.0, 0.76, 0.28)
+                    cr.fill()
 
         elif self._mode == "dongle":
             self._draw_dongle(cr, cx, cy, alpha=0.96, scale=1.0)
