@@ -1086,6 +1086,8 @@ class Backend:
             except DeviceError:
                 pass
         if time.time() < self._ignore_until:  # eco das nossas proprias gravacoes
+            if bits & 0x01:
+                self._merge(NOTICE_RANGES[0x01])
             return
         ranges, full = [], bool(bits & 0x04)
         for b, rs in NOTICE_RANGES.items():

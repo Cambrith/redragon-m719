@@ -410,6 +410,7 @@ class SensorPage(Page):
     def __init__(self, ctx):
         super().__init__(ctx)
         self.sel = None
+        self._last_cur = None
         self._cols, left, right = two_columns()
         self.box.append(self._cols)
 
@@ -522,10 +523,11 @@ class SensorPage(Page):
         f = self.f
         n = max(1, min(8, f.get("max_dpi")))
         cur = min(f.get("current_dpi"), n - 1)
-        if self.sel is None:
+        if self.sel is None or (self._last_cur is not None and cur != self._last_cur):
             self.sel = cur
         else:
             self.sel = min(self.sel, n - 1)
+        self._last_cur = cur
         set_combo(self.dd_n, n - 1)
         self._layout_chips(n)
         for i, c in enumerate(self.chips):
@@ -1526,12 +1528,7 @@ class SettingPage(Page):
 
         # ---- coluna direita: dispositivo, sistema e backup
         self._local_dev = _load_local_device_info()
-        legacy_mask = bool(ctx.win.settings.get("privacy_mask", True))
-        raw_masks = ctx.win.settings.get("privacy_masks")
-        if isinstance(raw_masks, dict):
-            self._privacy_masks = {k: bool(v) for k, v in raw_masks.items()}
-        else:
-            self._privacy_masks = {"id": legacy_mask, "serial": legacy_mask, "certs": legacy_mask}
+        self._privacy_masks = {"id": True, "serial": True, "certs": True}
         self._last_batt_render = None
         self.g_device = group(tr("set.device.title"))
 
@@ -1845,8 +1842,6 @@ class SettingPage(Page):
 
     def _toggle_privacy(self, key: str, hidden: bool):
         self._privacy_masks[key] = bool(hidden)
-        self.ctx.win.settings["privacy_masks"] = dict(self._privacy_masks)
-        self.ctx.win.save_prefs()
         self.refresh_info()
 
     def _lang(self, i):
