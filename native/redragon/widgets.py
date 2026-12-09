@@ -147,10 +147,10 @@ levelbar.batt-warn block.filled {{ background: #ffc247; }}
 levelbar.batt-bad block.filled {{ background: #ff3b36; }}
 levelbar block.empty {{ background: #34343c; }}
 
-.batt-adv-pct {{ font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }}
-.batt-adv-pct.batt-ok {{ color: #3fd47c; }}
-.batt-adv-pct.batt-warn {{ color: #ffc247; }}
-.batt-adv-pct.batt-bad {{ color: #ff3b36; }}
+.batt-adv-pct {{ font-size: 15.5px; font-weight: 800; color: #f2f2f6;
+    font-variant-numeric: tabular-nums; letter-spacing: -0.2px; }}
+.batt-adv-pct.batt-low {{ color: #e5a54b; }}
+.batt-adv-pct.batt-crit {{ color: #ef5350; }}
 .batt-adv-volt {{ font-size: 11.5px; font-weight: 600; color: #9a9aa4; font-variant-numeric: tabular-nums; }}
 
 /* Minimalist connection indicator & floating bottom-right notice */

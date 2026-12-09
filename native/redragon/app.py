@@ -503,6 +503,7 @@ class MainWindow(Adw.ApplicationWindow):
         if i == self.active_tab and self.stack.get_visible_child_name() == target_name:
             return
         self.active_tab = i
+        self.backend.set_live_telemetry(i == 4)
         if not self.get_mapped() or self._lang_switching:
             if self._tab_anim is not None:
                 self._tab_anim.skip()

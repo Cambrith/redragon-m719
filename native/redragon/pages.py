@@ -1801,11 +1801,12 @@ class SettingPage(Page):
 
             self.r_batt.set_subtitle("  ·  ".join(sub_parts))
             self.lb_batt_pct.set_text(i18n.format_percent(exact_pct, 2))
-            for c in ("batt-ok", "batt-warn", "batt-bad"):
+            for c in ("batt-ok", "batt-warn", "batt-bad", "batt-low", "batt-crit"):
                 self.lb_batt_pct.remove_css_class(c)
-            self.lb_batt_pct.add_css_class(
-                "batt-ok" if pct > 40 else "batt-warn" if pct > 15 else "batt-bad"
-            )
+            if exact_pct <= 10.0:
+                self.lb_batt_pct.add_css_class("batt-crit")
+            elif exact_pct <= 20.0:
+                self.lb_batt_pct.add_css_class("batt-low")
 
         wireless = mode == "dongle"
         self.sw_long.set_sensitive(wireless and b.long_range is not None)

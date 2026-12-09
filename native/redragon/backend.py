@@ -10,6 +10,7 @@ Eventos para a interface (via notify(evento, *args), na thread da interface):
   ("dirty", bool)           ha alteracoes nao gravadas
   ("saving",) / ("saved", ok, texto)
 """
+import collections
 import math
 import os
 import queue
@@ -41,6 +42,7 @@ LAST_FLASH_FILE = os.path.join(BACKUP_DIR, "last-flash.bin")
 STAGED_BASE_FILE = os.path.join(BACKUP_DIR, "staged-base.bin")
 STAGED_FLASH_FILE = os.path.join(BACKUP_DIR, "staged-flash.bin")
 POLL_S = 2.5           # bateria e presenca ao vivo (suave no receptor 2,4 GHz)
+POLL_LIVE_S = 1.0      # atualizacao em tempo real quando aba Dispositivo/Ajustes esta visivel
 SLEEP_POLL_S = 0.8     # verificacao rapida ao entrar/sair de repouso
 TRANSPORT_POLL_S = 0.6 # deteccao rapida de troca de transporte (apenas sysfs local)
 BT_FAST_POLL_S = 0.6   # deteccao rapida de USB-C / 2,4 GHz / desconexao BT
@@ -70,34 +72,70 @@ def round_half_up(value: float) -> int:
     return int(math.floor(value + 0.5))
 
 
+def _compute_pchip_slopes(curve):
+    n = len(curve)
+    h = [curve[i + 1][0] - curve[i][0] for i in range(n - 1)]
+    d = [(curve[i + 1][1] - curve[i][1]) / h[i] for i in range(n - 1)]
+    m = [0.0] * n
+    for i in range(1, n - 1):
+        if d[i - 1] * d[i] > 0:
+            w1 = 2.0 * h[i] + h[i - 1]
+            w2 = h[i] + 2.0 * h[i - 1]
+            m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i])
+    m0 = ((2.0 * h[0] + h[1]) * d[0] - h[0] * d[1]) / (h[0] + h[1])
+    m[0] = 0.0 if m0 <= 0.0 else min(m0, 3.0 * d[0])
+    mn = ((2.0 * h[-1] + h[-2]) * d[-1] - h[-1] * d[-2]) / (h[-1] + h[-2])
+    m[-1] = 0.0 if mn <= 0.0 else min(mn, 3.0 * d[-1])
+    return tuple(m)
+
+
+_LIION_SLOPES = _compute_pchip_slopes(_LIION_CURVE)
+
+
 def mv_to_percent(mv: float) -> float:
-    """Interpolacao linear por trechos da curva Li-ion (0.0 a 100.0)."""
+    """Interpolacao cubica monotona (PCHIP) da curva Li-ion (0.0 a 100.0)."""
     if mv <= _LIION_CURVE[0][0]:
         return 0.0
     if mv >= _LIION_CURVE[-1][0]:
         return 100.0
-    for (v0, p0), (v1, p1) in zip(_LIION_CURVE, _LIION_CURVE[1:]):
+    for i in range(len(_LIION_CURVE) - 1):
+        v0, p0 = _LIION_CURVE[i]
+        v1, p1 = _LIION_CURVE[i + 1]
         if v0 <= mv <= v1:
-            return p0 + (mv - v0) * (p1 - p0) / (v1 - v0)
+            h = v1 - v0
+            t = (mv - v0) / h
+            t2 = t * t
+            t3 = t2 * t
+            val = (
+                (2.0 * t3 - 3.0 * t2 + 1.0) * p0
+                + (t3 - 2.0 * t2 + t) * h * _LIION_SLOPES[i]
+                + (-2.0 * t3 + 3.0 * t2) * p1
+                + (t3 - t2) * h * _LIION_SLOPES[i + 1]
+            )
+            return max(0.0, min(100.0, val))
     return 100.0
 
 
 class BatteryTracker:
-    """Suaviza a leitura de tensao (mV) e calcula porcentagem estavel com histerese."""
+    """Filtra picos de tensao (mediana + EMA) e calcula SoC com PCHIP e histerese."""
 
     HYSTERESIS = 0.65       # banda morta (%) para evitar oscilar no limite de 0,5%
     CHG_DROP_GUARD = 3.5    # carregando: ignora microquedas de tensao da fonte/LED
     DISCHG_RISE_GUARD = 4.0 # descarregando: ignora rebote momentaneo de tensao em repouso
 
-    def __init__(self, alpha=0.22):
+    def __init__(self, alpha=0.25, median_window=5):
         self.alpha = alpha
-        self._ema_mv = None
+        self._raw_win = collections.deque(maxlen=median_window)
+        self._raw_ema_mv = None
+        self._ocv_ema_mv = None
         self._charging = None
         self._display_pct = None
         self.last_exact = None
 
     def reset(self):
-        self._ema_mv = None
+        self._raw_win.clear()
+        self._raw_ema_mv = None
+        self._ocv_ema_mv = None
         self._charging = None
         self._display_pct = None
         self.last_exact = None
@@ -133,31 +171,43 @@ class BatteryTracker:
         return self._display_pct
 
     def update(self, fw_pct: int, charging: bool, mv: int):
-        """Recebe leitura bruta do mouse e devolve (pct_estavel, carregando, mv_suavizado)."""
+        """Recebe leitura bruta do mouse e devolve (pct_estavel, carregando, mv_real_suavizado)."""
         state_changed = self._charging is not None and charging != self._charging
         if state_changed:
-            self._ema_mv = None
+            self._raw_win.clear()
+            self._raw_ema_mv = None
+            self._ocv_ema_mv = None
         self._charging = charging
 
         if 2800 <= mv <= 4500:
-            # Durante a carga a tensao medida sobe levemente pela resistencia interna
-            eff_mv = float(mv)
-            if charging and mv < 4190:
-                taper = max(0.0, (4190 - mv) / 400.0)
-                eff_mv -= min(90.0, 90.0 * taper)
+            self._raw_win.append(float(mv))
+            s = sorted(self._raw_win)
+            mid = len(s) // 2
+            raw_med = s[mid] if len(s) % 2 else 0.5 * (s[mid - 1] + s[mid])
 
-            if self._ema_mv is None:
-                self._ema_mv = eff_mv
+            if self._raw_ema_mv is None:
+                self._raw_ema_mv = raw_med
             else:
-                self._ema_mv = self.alpha * eff_mv + (1.0 - self.alpha) * self._ema_mv
+                self._raw_ema_mv = self.alpha * raw_med + (1.0 - self.alpha) * self._raw_ema_mv
 
-            if charging and fw_pct >= 100 and mv >= 4180:
+            # Compensacao da queda/elevacao por resistencia interna (IR) apenas no calculo de SoC
+            ocv_sample = raw_med
+            if charging and raw_med < 4195.0:
+                taper = max(0.0, (4195.0 - raw_med) / 400.0)
+                ocv_sample -= min(85.0, 85.0 * taper)
+
+            if self._ocv_ema_mv is None:
+                self._ocv_ema_mv = ocv_sample
+            else:
+                self._ocv_ema_mv = self.alpha * ocv_sample + (1.0 - self.alpha) * self._ocv_ema_mv
+
+            if charging and fw_pct >= 100 and raw_med >= 4185.0:
                 exact = 100.0
             else:
-                exact = mv_to_percent(self._ema_mv)
+                exact = mv_to_percent(self._ocv_ema_mv)
             self.last_exact = exact
             pct = self._stabilize_pct(exact, charging, state_changed)
-            return pct, charging, round_half_up(self._ema_mv)
+            return pct, charging, round_half_up(self._raw_ema_mv)
 
         # Fallback caso o firmware nao informe mV valido
         exact = float(max(0, min(100, fw_pct)))
@@ -260,6 +310,7 @@ class Backend:
         self._save_src = None
         self._last_poll = 0.0
         self._last_transport_poll = 0.0
+        self._live_telemetry = False
         self._bt_poll_t = 0.0
         self._bt_fast_poll_t = 0.0
         self._bt_dongle_probe_t = 0.0
@@ -484,6 +535,12 @@ class Backend:
         else:
             self._set_state("searching", tr("wait.searching.sub"))
 
+    def set_live_telemetry(self, enabled: bool):
+        enabled = bool(enabled)
+        if enabled and not self._live_telemetry:
+            self._last_poll = 0.0
+        self._live_telemetry = enabled
+
     def _read_battery(self, force_emit=False, timeout=0.5, retries=2):
         raw = self.mouse.battery(timeout=timeout, retries=retries)
         cur = self._batt_tracker.update(*raw)
@@ -494,9 +551,9 @@ class Backend:
         exact_changed = (
             prev_exact is None
             or self.battery_exact is None
-            or abs(self.battery_exact - prev_exact) >= 0.05
+            or round(self.battery_exact, 2) != round(prev_exact, 2)
         )
-        if force_emit or prev is None or cur[0] != prev[0] or cur[1] != prev[1] or abs(cur[2] - prev[2]) >= 5 or exact_changed:
+        if force_emit or prev is None or cur[0] != prev[0] or cur[1] != prev[1] or cur[2] != prev[2] or exact_changed:
             self._emit("battery", *cur)
 
     # --------------------------------------------------------------- conexao
@@ -859,7 +916,12 @@ class Backend:
             self._last_transport_poll = now
             if self._check_transport():
                 return
-        interval = SLEEP_POLL_S if (self.state == "asleep" or self._sleep_misses > 0) else POLL_S
+        if self.state == "asleep" or self._sleep_misses > 0:
+            interval = SLEEP_POLL_S
+        elif self._live_telemetry:
+            interval = POLL_LIVE_S
+        else:
+            interval = POLL_S
         if now - self._last_poll >= interval:
             self._last_poll = now
             self._poll()
