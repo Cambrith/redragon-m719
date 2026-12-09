@@ -201,9 +201,9 @@ STRINGS = {
     "batt.state.discharging": {"en": "On battery", "pt": "Em uso", "zh": "使用中"},
     "batt.state.asleep": {"en": "Sleeping", "pt": "Em repouso", "zh": "休眠中"},
     "batt.source.voltage": {
-        "en": "Voltage telemetry",
-        "pt": "Telemetria por tensão",
-        "zh": "电压遥测",
+        "en": "Li-ion curve",
+        "pt": "Curva Li-ion",
+        "zh": "锂电池曲线",
     },
     "batt.source.ble": {
         "en": "BLE telemetry (firmware estimate)",
