@@ -1620,7 +1620,15 @@ class SettingPage(Page):
             self.r_local_certs.add_suffix(self.btn_eye_certs)
             self.r_specs.add_row(self.r_local_certs)
 
-        local_origin = str(self._local_dev.get("origin") or "").strip()
+        raw_origin = self._local_dev.get("origin")
+        if isinstance(raw_origin, dict):
+            local_origin = str(
+                raw_origin.get(i18n.get_lang()) or raw_origin.get("en") or raw_origin.get("pt") or ""
+            ).strip()
+        else:
+            local_origin = str(raw_origin or "").strip()
+            if local_origin.casefold() in ("made in china", "fabricado na china", "中国制造"):
+                local_origin = tr("set.device.origin_cn")
         if local_origin:
             self.r_specs.add_row(Adw.ActionRow(title=tr("set.device.origin"), subtitle=local_origin))
 

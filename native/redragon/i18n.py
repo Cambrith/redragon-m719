@@ -924,6 +924,11 @@ STRINGS = {
         "pt": "Origem",
         "zh": "产地",
     },
+    "set.device.origin_cn": {
+        "en": "Made in China",
+        "pt": "Fabricado na China",
+        "zh": "中国制造",
+    },
     "set.device.privacy_hide": {
         "en": "Hide value",
         "pt": "Ocultar valor",
