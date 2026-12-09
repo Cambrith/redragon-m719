@@ -82,9 +82,9 @@ STRINGS = {
         "zh": "写入蓝牙待同步队列失败：{text}",
     },
     "bt.staged.queued": {
-        "en": "Change queued — will sync automatically on wireless or USB.",
-        "pt": "Alteração na fila — será gravada ao conectar pelo receptor sem fio ou cabo USB.",
-        "zh": "修改已加入队列 — 切换至无线接收器或 USB 后将自动写入。",
+        "en": "Change queued. It will sync automatically on wireless or USB.",
+        "pt": "Alteração na fila. Ela será gravada ao conectar pelo receptor sem fio ou cabo USB.",
+        "zh": "修改已加入队列，切换至无线接收器或 USB 后将自动写入。",
     },
     "pill.bt": {"en": "Bluetooth", "pt": "Bluetooth", "zh": "蓝牙"},
     "pill.bt_queue": {"en": "BT · Pending", "pt": "BT · Fila", "zh": "蓝牙 · 待同步"},
@@ -100,9 +100,9 @@ STRINGS = {
         "zh": "固件不支持通过蓝牙写入。您的修改将保存在队列中，切换至无线接收器或连接 USB 数据线后（任意开关位置均有效）自动写入鼠标。",
     },
     "notice.bt.body_dongle": {
-        "en": "Firmware does not write over Bluetooth. The wireless receiver is already plugged in — slide the bottom switch to 2.4G or plug in the USB cable (works in any switch position) to sync queued edits.",
-        "pt": "O firmware não grava por Bluetooth. O receptor sem fio já está conectado — basta mover a chave inferior para 2.4G ou conectar o cabo USB (funciona em qualquer posição) para gravar a fila.",
-        "zh": "固件不支持通过蓝牙写入。检测到无线接收器已插入 — 只需将底部开关拨至 2.4G，或在任意开关位置插入 USB 数据线即可自动同步队列中的修改。",
+        "en": "Firmware does not write over Bluetooth. The wireless receiver is already plugged in: slide the bottom switch to 2.4G or plug in the USB cable (works in any switch position) to sync queued edits.",
+        "pt": "O firmware não grava por Bluetooth. O receptor sem fio já está conectado: basta mover a chave inferior para 2.4G ou conectar o cabo USB (funciona em qualquer posição) para gravar a fila.",
+        "zh": "固件不支持通过蓝牙写入。检测到无线接收器已插入，只需将底部开关拨至 2.4G，或在任意开关位置插入 USB 数据线即可自动同步队列中的修改。",
     },
     "notice.bt_nocache.title": {
         "en": "Bluetooth connected",
@@ -115,9 +115,9 @@ STRINGS = {
         "zh": "请先通过无线接收器或 USB（任意开关位置均可）连接一次，读取板载内存后即可启用蓝牙队列编辑。",
     },
     "notice.bt_nocache.body_dongle": {
-        "en": "The wireless receiver is already plugged in — slide the bottom switch to 2.4G once (or plug in the USB cable) to load onboard memory and enable queued editing.",
-        "pt": "O receptor sem fio já está conectado — mova a chave para 2.4G uma vez (ou conecte o cabo USB) para ler a memória interna e liberar a edição em fila.",
-        "zh": "检测到无线接收器已插入 — 将底部开关拨至 2.4G 一次（或插入 USB 数据线）即可读取板载内存并启用蓝牙队列编辑。",
+        "en": "The wireless receiver is already plugged in: slide the bottom switch to 2.4G once (or plug in the USB cable) to load onboard memory and enable queued editing.",
+        "pt": "O receptor sem fio já está conectado: mova a chave para 2.4G uma vez (ou conecte o cabo USB) para ler a memória interna e liberar a edição em fila.",
+        "zh": "检测到无线接收器已插入，将底部开关拨至 2.4G 一次（或插入 USB 数据线）即可读取板载内存并启用蓝牙队列编辑。",
     },
     "notice.bt_queued.title": {
         "en": "Change added to queue",
@@ -130,9 +130,9 @@ STRINGS = {
         "zh": "准备就绪后切换至无线接收器或连接 USB 数据线即可自动写入鼠标。",
     },
     "notice.bt_queued.body_dongle": {
-        "en": "The wireless receiver is already plugged in — slide the bottom switch to 2.4G or plug in the USB cable (any switch position) to write it to the mouse.",
-        "pt": "O receptor sem fio já está conectado — mova a chave inferior para 2.4G ou conecte o cabo USB (em qualquer posição) para gravar no mouse.",
-        "zh": "无线接收器已就绪 — 将底部开关拨至 2.4G 或在任意开关位置插入 USB 数据线即可写入鼠标。",
+        "en": "The wireless receiver is already plugged in: slide the bottom switch to 2.4G or plug in the USB cable (any switch position) to write it to the mouse.",
+        "pt": "O receptor sem fio já está conectado: mova a chave inferior para 2.4G ou conecte o cabo USB (em qualquer posição) para gravar no mouse.",
+        "zh": "无线接收器已就绪，将底部开关拨至 2.4G 或在任意开关位置插入 USB 数据线即可写入鼠标。",
     },
     "notice.bt_synced.title": {
         "en": "Queue synced to mouse",
@@ -232,9 +232,9 @@ STRINGS = {
         "zh": "鼠标已关闭或处于休眠状态",
     },
     "wait.waking.sub": {
-        "en": "The wireless receiver is connected, but the mouse isn't responding. It may be powered off, asleep, or out of battery — move it, press a button, check the switch, or connect the USB cable.",
-        "pt": "O receptor sem fio está conectado, mas o mouse não responde. Ele pode estar desligado, em repouso ou descarregado — movimente-o, pressione um botão, verifique a chave ou conecte o cabo USB.",
-        "zh": "已检测到无线接收器，但鼠标未响应。鼠标可能已关机、处于休眠状态或电量耗尽 — 请移动鼠标、点击按键、检查电源开关或连接 USB 数据线。",
+        "en": "The wireless receiver is connected, but the mouse isn't responding. It may be powered off, asleep, or out of battery. Move it, press a button, check the switch, or connect the USB cable.",
+        "pt": "O receptor sem fio está conectado, mas o mouse não responde. Ele pode estar desligado, em repouso ou descarregado. Movimente-o, pressione um botão, verifique a chave ou conecte o cabo USB.",
+        "zh": "已检测到无线接收器，但鼠标未响应。鼠标可能已关机、处于休眠状态或电量耗尽。请移动鼠标、点击按键、检查电源开关或连接 USB 数据线。",
     },
     "wait.offline.title": {
         "en": "Device not found",
@@ -568,9 +568,9 @@ STRINGS = {
     "macro.rec.start_short": {"en": "Record", "pt": "Gravar", "zh": "录制"},
     "macro.rec.stop_short": {"en": "Stop", "pt": "Parar", "zh": "停止"},
     "macro.rec.banner": {
-        "en": "Keyboard capture active — press the desired keys while this window is focused, then select Stop when finished.",
-        "pt": "Captura de teclado ativa — pressione as teclas desejadas com esta janela em foco e selecione Parar ao concluir.",
-        "zh": "正在录制键盘输入 — 保持本窗口聚焦并按下所需按键，完成后点击“停止”。",
+        "en": "Keyboard capture active: press the desired keys while this window is focused, then select Stop when finished.",
+        "pt": "Captura de teclado ativa: pressione as teclas desejadas com esta janela em foco e selecione Parar ao concluir.",
+        "zh": "正在录制键盘输入：保持本窗口聚焦并按下所需按键，完成后点击“停止”。",
     },
     "macro.timing.label": {
         "en": "Recording delay:",
@@ -788,8 +788,8 @@ STRINGS = {
         "zh": "已通过蓝牙连接",
     },
     "bt.notice.body": {
-        "en": "The M719RGB-PRO V2 firmware does not allow reading or writing onboard memory over Bluetooth, and plugging in the USB cable overrides wireless/BT into wired mode regardless of the bottom switch position (BT, OFF, or 2.4G). Live BLE battery monitoring remains active in Settings.\n\nConnect once via wireless receiver or USB to cache your profile — after that, you can even queue edits here while on Bluetooth and they will write automatically on your next wireless or USB connection.",
-        "pt": "O firmware do M719RGB-PRO V2 não permite ler nem gravar a memória interna via Bluetooth, e conectar o cabo USB assume o modo com fio automaticamente em qualquer posição da chave inferior (BT, OFF ou 2.4G), desativando o Bluetooth até você desconectar o cabo. O monitoramento de bateria BLE continua ativo em Ajustes.\n\nConecte o mouse uma vez pelo receptor sem fio ou cabo USB para carregar o perfil — depois disso, você poderá editar em fila mesmo no Bluetooth, com gravação automática ao alternar para o receptor sem fio ou cabo USB.",
+        "en": "The M719RGB-PRO V2 firmware does not allow reading or writing onboard memory over Bluetooth, and plugging in the USB cable overrides wireless/BT into wired mode regardless of the bottom switch position (BT, OFF, or 2.4G). Live BLE battery monitoring remains active in Settings.\n\nConnect once via wireless receiver or USB to cache your profile. After that, you can even queue edits here while on Bluetooth and they will write automatically on your next wireless or USB connection.",
+        "pt": "O firmware do M719RGB-PRO V2 não permite ler nem gravar a memória interna via Bluetooth, e conectar o cabo USB assume o modo com fio automaticamente em qualquer posição da chave inferior (BT, OFF ou 2.4G), desativando o Bluetooth até você desconectar o cabo. O monitoramento de bateria BLE continua ativo em Ajustes.\n\nConecte o mouse uma vez pelo receptor sem fio ou cabo USB para carregar o perfil. Depois disso, você poderá editar em fila mesmo no Bluetooth, com gravação automática ao alternar para o receptor sem fio ou cabo USB.",
         "zh": "M719RGB-PRO V2 固件不支持通过蓝牙读写板载配置内存；且无论底部开关处于何种位置（BT、OFF 或 2.4G），插入 USB 数据线后都会立即切换为有线模式并断开蓝牙。您仍可在“设置”中实时查看 BLE 电量。\n\n通过无线接收器或 USB 连接一次即可缓存配置文件；此后即使在蓝牙模式下也可以修改配置，下次切换至无线接收器或 USB 时将自动写入鼠标。",
     },
     "bt.notice.open_settings": {
