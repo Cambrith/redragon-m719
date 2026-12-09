@@ -244,6 +244,7 @@ class Backend:
         self.conn_mode = None   # None | "usb" | "dongle" | "bluetooth"
         self.has_staged = False
         self.battery = None
+        self.battery_exact = None
         self._batt_tracker = BatteryTracker()
         self.version = None
         self.cidmid = None
@@ -447,6 +448,7 @@ class Backend:
         self.cidmid = None
         self.long_range = None
         self.battery = None
+        self.battery_exact = None
         self._refresh_dongle_present(emit=False)
         self._sleep_misses = 0
         self._fast_reconnect = True
@@ -471,6 +473,7 @@ class Backend:
         self.cidmid = None
         self.long_range = None
         self.battery = None
+        self.battery_exact = None
         self._refresh_dongle_present(emit=False)
         self._sleep_misses = 0
         self._fast_reconnect = True
@@ -485,8 +488,15 @@ class Backend:
         raw = self.mouse.battery(timeout=timeout, retries=retries)
         cur = self._batt_tracker.update(*raw)
         prev = self.battery
+        prev_exact = self.battery_exact
         self.battery = cur
-        if force_emit or prev is None or cur[0] != prev[0] or cur[1] != prev[1] or abs(cur[2] - prev[2]) >= 10:
+        self.battery_exact = self._batt_tracker.last_exact
+        exact_changed = (
+            prev_exact is None
+            or self.battery_exact is None
+            or abs(self.battery_exact - prev_exact) >= 0.05
+        )
+        if force_emit or prev is None or cur[0] != prev[0] or cur[1] != prev[1] or abs(cur[2] - prev[2]) >= 5 or exact_changed:
             self._emit("battery", *cur)
 
     # --------------------------------------------------------------- conexao
@@ -526,6 +536,7 @@ class Backend:
         self._sleep_misses = 0
         self._batt_tracker.reset()
         self.battery = (bt_info.battery_pct, False, 0) if bt_info.battery_pct is not None else None
+        self.battery_exact = float(bt_info.battery_pct) if bt_info.battery_pct is not None else None
         self._bt_poll_t = time.time()
         self._set_state("bluetooth", "")
         if self.battery is not None:
@@ -714,6 +725,7 @@ class Backend:
         self.conn_mode = "dongle"
         self.vid = VID
         self.version, self.pid, self.battery, self.cidmid = (4, 1), 0xF5D5, (82, False, 4000), (23, 41, 21)
+        self.battery_exact = mv_to_percent(4000)
         self.long_range = False
         self._emit("battery", *self.battery)
         self._set_state("ready", "")
@@ -725,6 +737,7 @@ class Backend:
                 time.sleep(6)
                 GLib.idle_add(lambda: (self._apply(0x04, bytes([3, 0x55 - 3]), True), False)[1])
                 self.battery = (79, True, 4040)
+                self.battery_exact = mv_to_percent(4040)
                 self._emit("battery", *self.battery)
             threading.Thread(target=fake, daemon=True).start()
         return True
@@ -795,6 +808,7 @@ class Backend:
             cur = (bt.battery_pct, False, 0)
             if self.battery != cur:
                 self.battery = cur
+                self.battery_exact = float(bt.battery_pct)
                 self._emit("battery", *cur)
 
     def _check_transport(self) -> bool:

@@ -200,6 +200,7 @@ STRINGS = {
     "batt.state.full": {"en": "Fully charged", "pt": "Carga completa", "zh": "已充满"},
     "batt.state.discharging": {"en": "On battery", "pt": "Em uso", "zh": "使用中"},
     "batt.state.asleep": {"en": "Sleeping", "pt": "Em repouso", "zh": "休眠中"},
+    "batt.source.ble": {"en": "BLE telemetry", "pt": "Telemetria BLE", "zh": "BLE 电量遥测"},
 
     "wait.searching.title": {
         "en": "Searching for device…",
@@ -1160,4 +1161,10 @@ def format_duration(tens_of_seconds: int) -> str:
 def format_voltage(mv: int) -> str:
     """Formata tensão em Volts respeitando vírgula decimal em pt-BR."""
     s = f"{mv / 1000:.2f} V"
+    return s.replace(".", ",") if _lang == "pt" else s
+
+
+def format_percent(pct: float, decimals: int = 2) -> str:
+    """Formata porcentagem com casas decimais respeitando vírgula em pt-BR."""
+    s = f"{pct:.{decimals}f}%"
     return s.replace(".", ",") if _lang == "pt" else s

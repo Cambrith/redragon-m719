@@ -9,7 +9,16 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 from . import i18n, keys, platform_utils, profile, widgets as W
-from .flash import DPIStage, KeyFn, Macro, MacroEvent, N_MACROS, Shortcut
+from .backend import mv_to_percent
+from .flash import (
+    DPIStage,
+    KeyFn,
+    Macro,
+    MacroEvent,
+    N_MACROS,
+    REPORT_RATES as FLASH_REPORT_RATES,
+    Shortcut,
+)
 from .i18n import tr
 from .protocol import (
     BRAND_NAME,
@@ -1526,8 +1535,19 @@ class SettingPage(Page):
         self.g_device = group(tr("set.device.title"))
 
         self.r_batt = Adw.ActionRow(title=tr("set.device.batt"))
-        self.batt_chip = W.BatteryChip()
-        self.r_batt.add_suffix(self.batt_chip)
+        self._batt_adv_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        self._batt_adv_box.set_valign(Gtk.Align.CENTER)
+        self._batt_adv_box.set_halign(Gtk.Align.END)
+        self.lb_batt_pct = Gtk.Label(label="—", xalign=1.0)
+        self.lb_batt_pct.add_css_class("batt-adv-pct")
+        self.lb_batt_pct.add_css_class("numeric")
+        self.lb_batt_volt = Gtk.Label(label="", xalign=1.0)
+        self.lb_batt_volt.add_css_class("batt-adv-volt")
+        self.lb_batt_volt.add_css_class("numeric")
+        self.lb_batt_volt.set_visible(False)
+        self._batt_adv_box.append(self.lb_batt_pct)
+        self._batt_adv_box.append(self.lb_batt_volt)
+        self.r_batt.add_suffix(self._batt_adv_box)
 
         self.r_conn = Adw.ActionRow(title=tr("set.device.conn"))
 
@@ -1707,7 +1727,9 @@ class SettingPage(Page):
             elif b.pid is not None:
                 conn_parts.append(f"PID {b.pid:04X}")
             if b.flash is not None:
-                conn_parts.append(f"{b.flash.rate} Hz")
+                hz = FLASH_REPORT_RATES.get(b.flash.get("report_rate"))
+                if hz:
+                    conn_parts.append(f"{hz} Hz")
             if mode in ("bluetooth", "usb") and getattr(b, "dongle_present", False):
                 conn_parts.append(tr("set.device.dongle_standby_detail"))
             self.r_conn.set_subtitle("  ·  ".join(conn_parts))
@@ -1753,18 +1775,37 @@ class SettingPage(Page):
         self.r_batt.set_visible(has_batt)
         if has_batt:
             pct, chg, mv = b.battery
+            has_mv = 2800 <= mv <= 4500
+            exact_pct = getattr(b, "battery_exact", None)
+            if exact_pct is None:
+                exact_pct = mv_to_percent(mv) if has_mv else float(pct)
+            exact_pct = max(0.0, min(100.0, float(exact_pct)))
+
             if b.state == "asleep":
-                self.r_batt.set_subtitle(tr("batt.state.asleep"))
+                sub_parts = [tr("batt.state.asleep")]
             else:
                 if chg:
                     status_key = "batt.state.full" if pct >= 100 else "batt.state.charging"
                 else:
                     status_key = "batt.state.discharging"
-                batt_parts = [tr(status_key)]
-                if 2800 <= mv <= 4500:
-                    batt_parts.append(i18n.format_voltage(mv))
-                self.r_batt.set_subtitle("  ·  ".join(batt_parts))
-            self.batt_chip.set_value(pct, chg, mv)
+                sub_parts = [tr(status_key)]
+
+            if has_mv:
+                sub_parts.append(f"{mv} mV")
+                self.lb_batt_volt.set_text(i18n.format_voltage(mv))
+                self.lb_batt_volt.set_visible(True)
+            else:
+                if mode == "bluetooth":
+                    sub_parts.append(tr("batt.source.ble"))
+                self.lb_batt_volt.set_visible(False)
+
+            self.r_batt.set_subtitle("  ·  ".join(sub_parts))
+            self.lb_batt_pct.set_text(i18n.format_percent(exact_pct, 2))
+            for c in ("batt-ok", "batt-warn", "batt-bad"):
+                self.lb_batt_pct.remove_css_class(c)
+            self.lb_batt_pct.add_css_class(
+                "batt-ok" if pct > 40 else "batt-warn" if pct > 15 else "batt-bad"
+            )
 
         wireless = mode == "dongle"
         self.sw_long.set_sensitive(wireless and b.long_range is not None)
