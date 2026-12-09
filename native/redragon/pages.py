@@ -1820,17 +1820,8 @@ class SettingPage(Page):
             )
 
     def _open_system_mouse_settings(self):
-        if self._mouse_info is None:
-            return
-        if self._mouse_info["open"]():
-            if self._mouse_info.get("per_device_picker"):
-                dev_name = self._active_sys_mouse_device()
-                if dev_name:
-                    self.ctx.toast(
-                        tr("set.sys.mouse_toast_select", de=self._mouse_info["de_name"], device=dev_name)
-                    )
-                    return
-            self.ctx.toast(tr("set.sys.mouse_toast_global", de=self._mouse_info["de_name"]))
+        if self._mouse_info is not None:
+            self._mouse_info["open"]()
 
     def refresh_battery(self):
         b = self.ctx.backend

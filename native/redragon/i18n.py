@@ -993,16 +993,6 @@ STRINGS = {
         "pt": "Velocidade e aceleração do ponteiro ({de}, aplica-se a todos os mouses)",
         "zh": "指针速度与加速（{de}，应用于所有鼠标）",
     },
-    "set.sys.mouse_toast_select": {
-        "en": "In {de}, select “{device}” in the device list.",
-        "pt": "No {de}, selecione “{device}” na lista de dispositivos.",
-        "zh": "请在 {de} 的设备列表中选择“{device}”。",
-    },
-    "set.sys.mouse_toast_global": {
-        "en": "Opened {de} mouse settings. Changes apply to the active mouse.",
-        "pt": "Configurações de mouse ({de}) abertas. Os ajustes valem para o mouse ativo.",
-        "zh": "已打开 {de} 鼠标设置，调整将应用于当前鼠标。",
-    },
 
     "set.cfg.title": {"en": "Profiles and reset", "pt": "Perfis e restauração", "zh": "配置与恢复"},
     "set.cfg.export": {
