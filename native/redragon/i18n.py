@@ -1,4 +1,5 @@
 """Internationalization (English / Português (Brasil) / 简体中文) for Invader Control."""
+import math
 
 LANGUAGES = [
     ("en", "English"),
@@ -1168,8 +1169,13 @@ def format_duration(tens_of_seconds: int) -> str:
 
 
 def format_voltage(mv: int, decimals: int = 2) -> str:
-    """Formata tensão em Volts respeitando vírgula decimal em pt-BR."""
-    s = f"{mv / 1000:.{decimals}f} V"
+    """Formata tensão em Volts com arredondamento padrão (half-up) e vírgula em pt-BR."""
+    scale = 10 ** (3 - decimals)
+    if scale > 1:
+        rounded = int(math.floor(mv / scale + 0.5)) / (10 ** decimals)
+    else:
+        rounded = mv / 1000.0
+    s = f"{rounded:.{decimals}f} V"
     return s.replace(".", ",") if _lang == "pt" else s
 
 

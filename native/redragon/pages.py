@@ -1792,7 +1792,7 @@ class SettingPage(Page):
 
             if has_mv:
                 sub_parts.append(tr("batt.source.voltage"))
-                self.lb_batt_volt.set_text(i18n.format_voltage(mv, decimals=3))
+                self.lb_batt_volt.set_text(i18n.format_voltage(mv))
                 self.lb_batt_volt.set_visible(True)
             else:
                 if mode == "bluetooth":
