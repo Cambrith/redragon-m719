@@ -256,6 +256,8 @@ class MainWindow(Adw.ApplicationWindow):
         self._layout_mode = "standard"
         self._lang_anim = None
         self._tab_anim = None
+        self._reveal_anim = None
+        self._pending_loaded = False
         self._lang_switching = False
         self._prev_state_name = "searching"
         self._prev_has_staged = False
@@ -311,6 +313,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.wait_sub.set_justify(Gtk.Justification.CENTER)
         for w in (self.wait_ring, self.wait_title, self.wait_sub):
             wait.append(w)
+        self.wait_box = wait
         self.root_stack.add_named(wait, "wait")
         self.root_stack.set_visible_child_name("boot")
         self._boot_timer = GLib.timeout_add(180, self._reveal_boot_wait)
@@ -563,8 +566,22 @@ class MainWindow(Adw.ApplicationWindow):
             self.wait_ring.set_state("searching")
         return False
 
+    def _cancel_reveal_anim(self):
+        if self._reveal_anim is not None:
+            anim = self._reveal_anim
+            self._reveal_anim = None
+            anim.skip()
+        self._pending_loaded = False
+        if hasattr(self, "wait_box"):
+            self.wait_box.set_opacity(1.0)
+        if hasattr(self, "stack"):
+            self.stack.set_opacity(1.0)
+        if hasattr(self, "root_stack"):
+            self.root_stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+
     def _closing(self, *_):
         self._cancel_boot_timer()
+        self._cancel_reveal_anim()
         if self._tab_anim is not None:
             self._tab_anim.skip()
             self._tab_anim = None
@@ -633,12 +650,13 @@ class MainWindow(Adw.ApplicationWindow):
             self._last_state = (state, text)
             if state in ("ready", "bluetooth"):
                 self._cancel_boot_timer()
-                def _enter_main():
+
+                def _apply_main_ready(from_loaded_pending=False):
                     if self._last_state[0] not in ("ready", "bluetooth"):
                         return
                     self.wait_ring.set_running(False)
                     self.root_stack.set_visible_child_name("main")
-                    if state == "bluetooth":
+                    if self._last_state[0] == "bluetooth":
                         self.pages[2].stop_rec()
                         if self.backend.battery is not None:
                             self.batt.set_value(*self.backend.battery)
@@ -647,16 +665,70 @@ class MainWindow(Adw.ApplicationWindow):
                         self.refresh_pages(full=True)
                         if self.backend.flash is None and self.active_tab != 4:
                             self.ctx.select_tab(4)
-                    elif prev_state in ("asleep", "bluetooth"):
-                        self.notice.dismiss()
+                    else:
+                        if prev_state in ("asleep", "bluetooth"):
+                            self.notice.dismiss()
+                        if from_loaded_pending:
+                            self.refresh_pages(full=True)
                     self._sync_ui_mode()
                     self.pages[4].refresh_info()
 
+                def _transition_to_main():
+                    if self._last_state[0] != "ready":
+                        return
+                    self.wait_ring.set_running(False)
+                    if not self.get_mapped():
+                        pending = self._pending_loaded
+                        self._pending_loaded = False
+                        _apply_main_ready(from_loaded_pending=pending)
+                        return
+
+                    target_out = Adw.PropertyAnimationTarget.new(self.wait_box, "opacity")
+                    fade_out = Adw.TimedAnimation.new(
+                        self.wait_box, self.wait_box.get_opacity(), 0.0, 130, target_out
+                    )
+                    fade_out.set_easing(Adw.Easing.EASE_IN_CUBIC)
+
+                    def on_wait_faded(_anim):
+                        if self._reveal_anim is not fade_out:
+                            return
+                        if self._last_state[0] != "ready":
+                            self._reveal_anim = None
+                            self.wait_box.set_opacity(1.0)
+                            return
+                        pending = self._pending_loaded
+                        self._pending_loaded = False
+                        self.root_stack.set_transition_type(Gtk.StackTransitionType.NONE)
+                        _apply_main_ready(from_loaded_pending=pending)
+                        self.wait_box.set_opacity(1.0)
+                        self.stack.set_opacity(0.0)
+
+                        target_in = Adw.PropertyAnimationTarget.new(self.stack, "opacity")
+                        fade_in = Adw.TimedAnimation.new(self.stack, 0.0, 1.0, 200, target_in)
+                        fade_in.set_easing(Adw.Easing.EASE_OUT_CUBIC)
+
+                        def on_main_shown(_anim2):
+                            self.stack.set_opacity(1.0)
+                            self.root_stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+                            if self._reveal_anim is fade_in:
+                                self._reveal_anim = None
+
+                        fade_in.connect("done", on_main_shown)
+                        self._reveal_anim = fade_in
+                        fade_in.play()
+
+                    fade_out.connect("done", on_wait_faded)
+                    self._reveal_anim = fade_out
+                    fade_out.play()
+
                 if state == "ready" and prev_state == "reading" and self.root_stack.get_visible_child_name() == "wait":
-                    self.wait_ring.finish_reading(_enter_main)
+                    self._cancel_reveal_anim()
+                    self.wait_ring.finish_reading(_transition_to_main)
                 else:
-                    _enter_main()
+                    self._cancel_reveal_anim()
+                    _apply_main_ready()
             else:
+                self._cancel_reveal_anim()
                 if state == "asleep":
                     self.pages[2].stop_rec()
                 self.notice.dismiss()
@@ -675,8 +747,11 @@ class MainWindow(Adw.ApplicationWindow):
             self.batt.set_value(*a)
             self.pages[4].refresh_info()
         elif ev == "loaded":
-            self.refresh_pages(full=True)
-            self._sync_ui_mode()
+            if self.wait_ring.is_finishing() or self._reveal_anim is not None:
+                self._pending_loaded = True
+            else:
+                self.refresh_pages(full=True)
+                self._sync_ui_mode()
         elif ev == "synced":
             self.refresh_pages()
         elif ev == "staged":

@@ -2,6 +2,7 @@
 import colorsys
 import math
 import os
+import time
 
 import cairo
 import gi
@@ -1333,46 +1334,53 @@ class SyncRing(Gtk.DrawingArea):
         self._prog = 0.0
         self._phase = 0.0
         self._timer = 0
+        self._last_tick = 0.0
+        self._finish_start = 0.0
+        self._finish_dur = 0.0
+        self._finish_from = 0.0
+        self._complete_start = 0.0
+        self._complete_t = 0.0
         self._on_finish = None
-        self._finish_timer = 0
         self.set_draw_func(self._draw)
+
+    def is_finishing(self) -> bool:
+        return self._on_finish is not None
 
     def set_state(self, state):
         if state != "reading":
             self._cancel_finish()
         self.state = state
         if state != "reading":
-            self._target = self._prog = 0.0
+            self._target = self._prog = self._complete_t = 0.0
         self.set_running(state in ("searching", "reading", "waking", "asleep"))
         self.queue_draw()
 
     def _cancel_finish(self):
         self._on_finish = None
-        if self._finish_timer:
-            GLib.source_remove(self._finish_timer)
-            self._finish_timer = 0
+        self._finish_start = 0.0
+        self._complete_start = 0.0
+        self._complete_t = 0.0
 
     def finish_reading(self, on_done):
-        """Completa o anel até 100%, exibe brevemente e executa on_done."""
+        """Completa o anel até 100% com ease-out suave, pulsa brevemente e chama on_done."""
         self._cancel_finish()
         self.state = "reading"
         self._target = 1.0
-        if self._prog >= 0.999:
+        now = time.monotonic()
+        self._on_finish = on_done
+        self._finish_from = max(0.0, min(1.0, self._prog))
+        if self._finish_from >= 0.9995:
             self._prog = 1.0
-            self.queue_draw()
-            self._on_finish = on_done
-            self._finish_timer = GLib.timeout_add(140, self._fire_finish)
+            self._finish_start = 0.0
+            self._complete_start = now
+            self._complete_t = 0.0
         else:
-            self._on_finish = on_done
-            self.set_running(True)
-
-    def _fire_finish(self):
-        self._finish_timer = 0
-        cb = self._on_finish
-        self._on_finish = None
-        if cb is not None:
-            cb()
-        return False
+            self._finish_start = now
+            self._finish_dur = max(0.10, min(0.22, (1.0 - self._finish_from) * 1.8))
+            self._complete_start = 0.0
+            self._complete_t = 0.0
+        self.set_running(True)
+        self.queue_draw()
 
     def set_progress(self, fraction):
         self._target = max(0.0, min(1.0, float(fraction)))
@@ -1381,21 +1389,47 @@ class SyncRing(Gtk.DrawingArea):
     def set_running(self, on):
         if not on:
             self._cancel_finish()
-        if on and not self._timer:
-            self._timer = GLib.timeout_add(16, self._tick)
-        elif not on and self._timer:
+        if on:
+            self._last_tick = time.monotonic()
+            if not self._timer:
+                self._timer = GLib.timeout_add(16, self._tick)
+        elif self._timer:
             GLib.source_remove(self._timer)
             self._timer = 0
 
     def _tick(self):
-        self._phase = (self._phase + 0.012) % 1000.0
+        now = time.monotonic()
+        dt = 0.016 if self._last_tick <= 0.0 else min(0.05, max(0.004, now - self._last_tick))
+        self._last_tick = now
+        self._phase = (self._phase + dt * 0.75) % 1000.0
         if self.state == "reading":
-            speed = 0.34 if self._on_finish is not None else 0.18
-            self._prog += (self._target - self._prog) * speed
-            if abs(self._target - self._prog) < 0.004:
-                self._prog = self._target
-                if self._on_finish is not None and self._prog >= 1.0 and not self._finish_timer:
-                    self._finish_timer = GLib.timeout_add(140, self._fire_finish)
+            if self._on_finish is not None:
+                if self._finish_start > 0.0:
+                    u = min(1.0, (now - self._finish_start) / self._finish_dur)
+                    eased = 1.0 - (1.0 - u) ** 3
+                    self._prog = self._finish_from + (1.0 - self._finish_from) * eased
+                    if u >= 1.0:
+                        self._prog = 1.0
+                        self._finish_start = 0.0
+                        self._complete_start = now
+                        self._complete_t = 0.0
+                elif self._complete_start > 0.0:
+                    self._complete_t = min(1.0, (now - self._complete_start) / 0.18)
+                    if self._complete_t >= 1.0:
+                        cb = self._on_finish
+                        self._cancel_finish()
+                        self.queue_draw()
+                        if cb is not None:
+                            cb()
+                        return False
+            else:
+                # Rastreamento suave independente de FPS durante a leitura real
+                k = 1.0 - math.exp(-dt * 14.0)
+                diff = self._target - self._prog
+                if abs(diff) < 0.0015:
+                    self._prog = self._target
+                else:
+                    self._prog += diff * k
         self.queue_draw()
         return True
 
@@ -1423,11 +1457,18 @@ class SyncRing(Gtk.DrawingArea):
         cr.set_source_rgba(0.22, 0.22, 0.27, 0.9)
         cr.stroke()
 
+        glow = math.sin(self._complete_t * math.pi) if self.state == "reading" and self._complete_t > 0.0 else 0.0
+
         # 3. Aro interno sutil
         cr.set_line_width(1.0)
         cr.new_sub_path()
         cr.arc(cx, cy, 47.5, 0, math.tau)
-        cr.set_source_rgba(0.32, 0.32, 0.38, 0.35)
+        cr.set_source_rgba(
+            0.32 + 0.35 * glow,
+            0.32 + 0.14 * glow,
+            0.38 + 0.14 * glow,
+            0.35 + 0.25 * glow,
+        )
         cr.stroke()
 
         if self.state == "reading":
@@ -1435,27 +1476,29 @@ class SyncRing(Gtk.DrawingArea):
             a0 = -math.pi / 2
             a1 = a0 + p * math.tau
             if p > 0.005:
-                cr.set_line_width(8.0)
+                cr.set_line_width(8.0 + 3.0 * glow)
                 cr.new_sub_path()
                 cr.arc(cx, cy, R, a0, a1)
-                cr.set_source_rgba(1.0, 0.12, 0.1, 0.16)
+                cr.set_source_rgba(1.0, 0.12, 0.1, 0.16 + 0.14 * glow)
                 cr.stroke()
                 cr.set_line_width(3.8)
                 cr.new_sub_path()
                 cr.arc(cx, cy, R, a0, a1)
-                cr.set_source_rgb(1.0, 0.12, 0.1)
+                cr.set_source_rgb(1.0, 0.12 + 0.12 * glow, 0.1 + 0.10 * glow)
                 cr.stroke()
-                tx, ty = cx + math.cos(a1) * R, cy + math.sin(a1) * R
-                cr.new_sub_path()
-                cr.arc(tx, ty, 3.2, 0, math.tau)
-                cr.set_source_rgb(1.0, 0.65, 0.63)
-                cr.fill()
-            pct_val = int(round(p * 100))
+                tip_alpha = max(0.0, min(1.0, (1.0 - p) / 0.06)) if p > 0.94 else 1.0
+                if tip_alpha > 0.01:
+                    tx, ty = cx + math.cos(a1) * R, cy + math.sin(a1) * R
+                    cr.new_sub_path()
+                    cr.arc(tx, ty, 3.2, 0, math.tau)
+                    cr.set_source_rgba(1.0, 0.65, 0.63, tip_alpha)
+                    cr.fill()
+            pct_val = 100 if p >= 0.9995 else min(99, int(math.floor(p * 100.0 + 1e-6)))
             pct = f"{pct_val}%"
             cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-            cr.set_font_size(24 if pct_val >= 100 else 27)
+            cr.set_font_size(25)
             ext = cr.text_extents(pct)
-            cr.set_source_rgb(0.95, 0.95, 0.97)
+            cr.set_source_rgb(0.96, 0.96, 0.98)
             cr.move_to(cx - ext.width / 2 - ext.x_bearing, cy - ext.height / 2 - ext.y_bearing)
             cr.show_text(pct)
 
