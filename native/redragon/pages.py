@@ -1532,6 +1532,7 @@ class SettingPage(Page):
             self._privacy_masks = {k: bool(v) for k, v in raw_masks.items()}
         else:
             self._privacy_masks = {"id": legacy_mask, "serial": legacy_mask, "certs": legacy_mask}
+        self._last_batt_render = None
         self.g_device = group(tr("set.device.title"))
 
         self.r_batt = Adw.ActionRow(title=tr("set.device.batt"))
@@ -1771,49 +1772,72 @@ class SettingPage(Page):
         for row in (self.r_details, self.r_specs):
             row.set_visible(has_dev)
 
-        has_batt = b.battery is not None
-        self.r_batt.set_visible(has_batt)
-        if has_batt:
-            pct, chg, mv = b.battery
-            has_mv = 2800 <= mv <= 4500
-            exact_pct = getattr(b, "battery_exact", None)
-            if exact_pct is None:
-                exact_pct = mv_to_percent(mv) if has_mv else float(pct)
-            exact_pct = max(0.0, min(100.0, float(exact_pct)))
-
-            if b.state == "asleep":
-                sub_parts = [tr("batt.state.asleep")]
-            else:
-                if chg:
-                    status_key = "batt.state.full" if pct >= 100 else "batt.state.charging"
-                else:
-                    status_key = "batt.state.discharging"
-                sub_parts = [tr(status_key)]
-
-            if has_mv:
-                sub_parts.append(tr("batt.source.voltage"))
-                self.lb_batt_volt.set_text(i18n.format_voltage(mv))
-                self.lb_batt_volt.set_visible(True)
-            else:
-                if mode == "bluetooth":
-                    sub_parts.append(tr("batt.source.ble"))
-                self.lb_batt_volt.set_visible(False)
-
-            self.r_batt.set_subtitle("  ·  ".join(sub_parts))
-            self.lb_batt_pct.set_text(
-                i18n.format_percent(exact_pct, 2) if has_mv else f"{pct}%"
-            )
-            for c in ("batt-ok", "batt-warn", "batt-bad", "batt-low", "batt-crit"):
-                self.lb_batt_pct.remove_css_class(c)
-            if exact_pct <= 10.0:
-                self.lb_batt_pct.add_css_class("batt-crit")
-            elif exact_pct <= 20.0:
-                self.lb_batt_pct.add_css_class("batt-low")
+        self.refresh_battery()
 
         wireless = mode == "dongle"
         self.sw_long.set_sensitive(wireless and b.long_range is not None)
         if b.long_range is not None:
             set_switch(self.sw_long, b.long_range)
+
+    def refresh_battery(self):
+        b = self.ctx.backend
+        has_batt = b.battery is not None
+        if not has_batt:
+            if self._last_batt_render != (False,):
+                self._last_batt_render = (False,)
+                self.r_batt.set_visible(False)
+            return
+
+        pct, chg, mv = b.battery
+        mode = b.conn_mode or (
+            "usb" if b.pid == 0xF55E
+            else "dongle" if b.pid == 0xF5D5
+            else "bluetooth" if b.pid == BT_PID
+            else None
+        )
+        has_mv = 2800 <= mv <= 4500
+        exact_pct = getattr(b, "battery_exact", None)
+        if exact_pct is None:
+            exact_pct = mv_to_percent(mv) if has_mv else float(pct)
+        exact_pct = max(0.0, min(100.0, float(exact_pct)))
+
+        if b.state == "asleep":
+            sub_parts = [tr("batt.state.asleep")]
+        else:
+            if chg:
+                status_key = "batt.state.full" if pct >= 100 else "batt.state.charging"
+            else:
+                status_key = "batt.state.discharging"
+            sub_parts = [tr(status_key)]
+
+        if has_mv:
+            sub_parts.append(tr("batt.source.voltage"))
+            volt_vis = True
+            volt_text = i18n.format_voltage(mv)
+        else:
+            if mode == "bluetooth":
+                sub_parts.append(tr("batt.source.ble"))
+            volt_vis = False
+            volt_text = ""
+
+        sub_text = "  ·  ".join(sub_parts)
+        pct_text = i18n.format_percent(exact_pct, 2) if has_mv else f"{pct}%"
+        css_level = "batt-crit" if exact_pct <= 10.0 else ("batt-low" if exact_pct <= 20.0 else "")
+        render_key = (True, sub_text, pct_text, volt_vis, volt_text, css_level)
+        if render_key == self._last_batt_render:
+            return
+        self._last_batt_render = render_key
+
+        self.r_batt.set_visible(True)
+        self.r_batt.set_subtitle(sub_text)
+        self.lb_batt_volt.set_visible(volt_vis)
+        if volt_vis:
+            self.lb_batt_volt.set_text(volt_text)
+        self.lb_batt_pct.set_text(pct_text)
+        for c in ("batt-ok", "batt-warn", "batt-bad", "batt-low", "batt-crit"):
+            self.lb_batt_pct.remove_css_class(c)
+        if css_level:
+            self.lb_batt_pct.add_css_class(css_level)
 
     def sw_auto_state(self):
         if self.sw_auto is not None:

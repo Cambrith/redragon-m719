@@ -427,6 +427,7 @@ class MainWindow(Adw.ApplicationWindow):
         elif st_name == "asleep":
             self.batt.set_unknown(tr("batt.asleep"))
         self._sync_ui_mode()
+        self.backend.set_live_telemetry(self.active_tab == 4)
         self._apply_wait_texts(*self._last_state)
 
         if scroll_y > 0.0 and 0 <= self.active_tab < len(self.pages):
@@ -745,7 +746,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.wait_ring.set_progress(a[0])
         elif ev == "battery":
             self.batt.set_value(*a)
-            self.pages[4].refresh_info()
+            self.pages[4].refresh_battery()
         elif ev == "loaded":
             if self.wait_ring.is_finishing() or self._reveal_anim is not None:
                 self._pending_loaded = True

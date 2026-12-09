@@ -41,12 +41,13 @@ BACKUP_DIR = platform_utils.data_dir()
 LAST_FLASH_FILE = os.path.join(BACKUP_DIR, "last-flash.bin")
 STAGED_BASE_FILE = os.path.join(BACKUP_DIR, "staged-base.bin")
 STAGED_FLASH_FILE = os.path.join(BACKUP_DIR, "staged-flash.bin")
-POLL_S = 2.5           # bateria e presenca ao vivo (suave no receptor 2,4 GHz)
-POLL_LIVE_S = 1.0      # atualizacao em tempo real quando aba Dispositivo/Ajustes esta visivel
+POLL_S = 2.5           # presenca geral e fallback de bateria (suave no receptor 2,4 GHz)
+POLL_LIVE_S = 0.65     # leitura leve dedicada de bateria quando Dispositivo/Ajustes esta visivel
 SLEEP_POLL_S = 0.8     # verificacao rapida ao entrar/sair de repouso
 TRANSPORT_POLL_S = 0.6 # deteccao rapida de troca de transporte (apenas sysfs local)
 BT_FAST_POLL_S = 0.6   # deteccao rapida de USB-C / 2,4 GHz / desconexao BT
 BT_POLL_S = 2.0        # leitura periodica de bateria BLE via BlueZ
+BT_LIVE_POLL_S = 1.0   # telemetria BLE quando aba Dispositivo/Ajustes esta visivel
 SLEEP_MISSES = 2       # falhas consecutivas antes de considerar repouso/desligado
 
 # Curva de descarga Li-ion 3.7V (milivolts -> porcentagem real)
@@ -117,17 +118,23 @@ def mv_to_percent(mv: float) -> float:
 
 
 class BatteryTracker:
-    """Filtra picos de tensao (mediana + EMA) e calcula SoC com PCHIP e histerese."""
+    """Filtra dither de 5 mV e picos (mediana + EMA temporal) e calcula SoC com PCHIP."""
 
-    HYSTERESIS = 0.65       # banda morta (%) para evitar oscilar no limite de 0,5%
-    CHG_DROP_GUARD = 3.5    # carregando: ignora microquedas de tensao da fonte/LED
-    DISCHG_RISE_GUARD = 4.0 # descarregando: ignora rebote momentaneo de tensao em repouso
+    HYSTERESIS = 0.65          # banda morta (%) para evitar oscilar o icone do topo
+    CHG_DROP_GUARD = 3.5       # carregando: ignora microquedas de tensao da fonte/LED
+    DISCHG_RISE_GUARD = 4.0    # descarregando: ignora rebote momentaneo de tensao em repouso
+    GLITCH_MV = 120.0          # rejeita leitura isolada espuria (>120 mV de salto unico)
+    EXACT_REVERSAL_GUARD = 1.8 # evita subida falsa na descarga (dither 5 mV) ou queda em carga
+    MAX_STEP_PCT = 0.35        # suaviza degraus normais para movimento fluido sem saltos
 
-    def __init__(self, alpha=0.25, median_window=5):
-        self.alpha = alpha
+    def __init__(self, tau_s=4.5, median_window=7):
+        self.tau_s = tau_s
         self._raw_win = collections.deque(maxlen=median_window)
         self._raw_ema_mv = None
         self._ocv_ema_mv = None
+        self._exact_pct = None
+        self._pending_jump = None
+        self._last_t = None
         self._charging = None
         self._display_pct = None
         self.last_exact = None
@@ -136,6 +143,9 @@ class BatteryTracker:
         self._raw_win.clear()
         self._raw_ema_mv = None
         self._ocv_ema_mv = None
+        self._exact_pct = None
+        self._pending_jump = None
+        self._last_t = None
         self._charging = None
         self._display_pct = None
         self.last_exact = None
@@ -170,27 +180,49 @@ class BatteryTracker:
         self._display_pct = max(0, min(100, self._display_pct))
         return self._display_pct
 
-    def update(self, fw_pct: int, charging: bool, mv: int):
+    def update(self, fw_pct: int, charging: bool, mv: int, now: float | None = None):
         """Recebe leitura bruta do mouse e devolve (pct_estavel, carregando, mv_real_suavizado)."""
+        ts = time.monotonic() if now is None else float(now)
         state_changed = self._charging is not None and charging != self._charging
         if state_changed:
             self._raw_win.clear()
             self._raw_ema_mv = None
             self._ocv_ema_mv = None
+            self._pending_jump = None
+            self._last_t = None
         self._charging = charging
 
         if 2800 <= mv <= 4500:
+            # 1. Rejeita pico isolado (>120 mV) sem contaminar mediana/EMA; confirma se persistir
+            if self._raw_ema_mv is not None and abs(mv - self._raw_ema_mv) > self.GLITCH_MV:
+                if self._pending_jump is None or abs(mv - self._pending_jump) > 40.0:
+                    self._pending_jump = float(mv)
+                    cur_pct = self._display_pct if self._display_pct is not None else round_half_up(self.last_exact or fw_pct)
+                    return cur_pct, charging, round_half_up(self._raw_ema_mv)
+                self._pending_jump = None
+                self._raw_win.clear()
+                self._raw_ema_mv = None
+                self._ocv_ema_mv = None
+            else:
+                self._pending_jump = None
+
+            # 2. Mediana movel de 7 amostras contra dithering/pulsos de LED e RF
             self._raw_win.append(float(mv))
             s = sorted(self._raw_win)
             mid = len(s) // 2
             raw_med = s[mid] if len(s) % 2 else 0.5 * (s[mid - 1] + s[mid])
 
+            # 3. EMA com constante de tempo independente da cadencia de polling
+            dt = 0.65 if self._last_t is None else max(0.2, min(15.0, ts - self._last_t))
+            self._last_t = ts
+            k = 1.0 - math.exp(-dt / self.tau_s)
+
             if self._raw_ema_mv is None:
                 self._raw_ema_mv = raw_med
             else:
-                self._raw_ema_mv = self.alpha * raw_med + (1.0 - self.alpha) * self._raw_ema_mv
+                self._raw_ema_mv += k * (raw_med - self._raw_ema_mv)
 
-            # Compensacao da queda/elevacao por resistencia interna (IR) apenas no calculo de SoC
+            # Compensacao da elevacao por resistencia interna (IR) apenas no calculo de SoC
             ocv_sample = raw_med
             if charging and raw_med < 4195.0:
                 taper = max(0.0, (4195.0 - raw_med) / 400.0)
@@ -199,18 +231,40 @@ class BatteryTracker:
             if self._ocv_ema_mv is None:
                 self._ocv_ema_mv = ocv_sample
             else:
-                self._ocv_ema_mv = self.alpha * ocv_sample + (1.0 - self.alpha) * self._ocv_ema_mv
+                self._ocv_ema_mv += k * (ocv_sample - self._ocv_ema_mv)
 
             if charging and fw_pct >= 100 and raw_med >= 4185.0:
-                exact = 100.0
+                raw_exact = 100.0
             else:
-                exact = mv_to_percent(self._ocv_ema_mv)
-            self.last_exact = exact
-            pct = self._stabilize_pct(exact, charging, state_changed)
+                raw_exact = mv_to_percent(self._ocv_ema_mv)
+
+            # 4. Guarda direcional na porcentagem exata (elimina subida falsa em dither 5 mV)
+            if self._exact_pct is None:
+                self._exact_pct = raw_exact
+            elif state_changed:
+                if abs(raw_exact - self._exact_pct) >= 2.5:
+                    self._exact_pct = raw_exact
+            elif charging:
+                if raw_exact >= self._exact_pct:
+                    delta = raw_exact - self._exact_pct
+                    self._exact_pct = raw_exact if delta > 3.0 else self._exact_pct + min(delta, self.MAX_STEP_PCT)
+                elif self._exact_pct - raw_exact >= self.EXACT_REVERSAL_GUARD:
+                    self._exact_pct = raw_exact
+            else:
+                if raw_exact <= self._exact_pct:
+                    delta = self._exact_pct - raw_exact
+                    self._exact_pct = raw_exact if delta > 3.0 else self._exact_pct - min(delta, self.MAX_STEP_PCT)
+                elif raw_exact - self._exact_pct >= self.EXACT_REVERSAL_GUARD:
+                    self._exact_pct = raw_exact
+
+            self._exact_pct = max(0.0, min(100.0, self._exact_pct))
+            self.last_exact = self._exact_pct
+            pct = self._stabilize_pct(self.last_exact, charging, state_changed)
             return pct, charging, round_half_up(self._raw_ema_mv)
 
         # Fallback caso o firmware nao informe mV valido
         exact = float(max(0, min(100, fw_pct)))
+        self._exact_pct = exact
         self.last_exact = exact
         pct = self._stabilize_pct(exact, charging, state_changed)
         return pct, charging, mv
@@ -309,6 +363,7 @@ class Backend:
         self._stop = False
         self._save_src = None
         self._last_poll = 0.0
+        self._last_batt_poll = 0.0
         self._last_transport_poll = 0.0
         self._live_telemetry = False
         self._bt_poll_t = 0.0
@@ -538,11 +593,13 @@ class Backend:
     def set_live_telemetry(self, enabled: bool):
         enabled = bool(enabled)
         if enabled and not self._live_telemetry:
-            self._last_poll = 0.0
+            self._last_batt_poll = 0.0
+            self._bt_poll_t = 0.0
         self._live_telemetry = enabled
 
     def _read_battery(self, force_emit=False, timeout=0.5, retries=2):
         raw = self.mouse.battery(timeout=timeout, retries=retries)
+        self._last_batt_poll = time.time()
         cur = self._batt_tracker.update(*raw)
         prev = self.battery
         prev_exact = self.battery_exact
@@ -804,8 +861,9 @@ class Backend:
         if os.environ.get("RD_DEMO"):
             return
         now = time.time()
+        bt_interval = BT_LIVE_POLL_S if self._live_telemetry else BT_POLL_S
         do_fast = (now - self._bt_fast_poll_t >= BT_FAST_POLL_S)
-        do_slow = (now - self._bt_poll_t >= BT_POLL_S)
+        do_slow = (now - self._bt_poll_t >= bt_interval)
         if not do_fast and not do_slow:
             return
 
@@ -916,15 +974,16 @@ class Backend:
             self._last_transport_poll = now
             if self._check_transport():
                 return
-        if self.state == "asleep" or self._sleep_misses > 0:
-            interval = SLEEP_POLL_S
-        elif self._live_telemetry:
-            interval = POLL_LIVE_S
-        else:
-            interval = POLL_S
+        interval = SLEEP_POLL_S if (self.state == "asleep" or self._sleep_misses > 0) else POLL_S
         if now - self._last_poll >= interval:
             self._last_poll = now
             self._poll()
+        elif self._live_telemetry and self.state == "ready" and (now - self._last_batt_poll >= POLL_LIVE_S):
+            self._last_batt_poll = now
+            try:
+                self._read_battery(timeout=0.35, retries=1)
+            except DeviceError:
+                self._last_poll = 0.0
 
     def _switch_device(self, new_path, new_pid, opened_mouse=None):
         old = self.mouse
@@ -1021,14 +1080,17 @@ class Backend:
     def _on_notice(self, bits):
         if os.environ.get("RD_DEBUG"):
             print(f"[{time.strftime('%H:%M:%S')}] aviso do mouse bits={bits:#04x}", flush=True)
+        if bits & 0x40:
+            try:
+                self._read_battery(force_emit=True)
+            except DeviceError:
+                pass
         if time.time() < self._ignore_until:  # eco das nossas proprias gravacoes
             return
         ranges, full = [], bool(bits & 0x04)
         for b, rs in NOTICE_RANGES.items():
             if bits & b:
                 ranges += rs
-        if bits & 0x40:
-            self._read_battery(force_emit=True)
         if full:
             raw = self.mouse.read_all_flash()
             GLib.idle_add(lambda: (self._apply(0, raw, True), False)[1])
