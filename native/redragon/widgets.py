@@ -1333,20 +1333,54 @@ class SyncRing(Gtk.DrawingArea):
         self._prog = 0.0
         self._phase = 0.0
         self._timer = 0
+        self._on_finish = None
+        self._finish_timer = 0
         self.set_draw_func(self._draw)
 
     def set_state(self, state):
+        if state != "reading":
+            self._cancel_finish()
         self.state = state
         if state != "reading":
             self._target = self._prog = 0.0
         self.set_running(state in ("searching", "reading", "waking", "asleep"))
         self.queue_draw()
 
+    def _cancel_finish(self):
+        self._on_finish = None
+        if self._finish_timer:
+            GLib.source_remove(self._finish_timer)
+            self._finish_timer = 0
+
+    def finish_reading(self, on_done):
+        """Completa o anel até 100%, exibe brevemente e executa on_done."""
+        self._cancel_finish()
+        self.state = "reading"
+        self._target = 1.0
+        if self._prog >= 0.999:
+            self._prog = 1.0
+            self.queue_draw()
+            self._on_finish = on_done
+            self._finish_timer = GLib.timeout_add(140, self._fire_finish)
+        else:
+            self._on_finish = on_done
+            self.set_running(True)
+
+    def _fire_finish(self):
+        self._finish_timer = 0
+        cb = self._on_finish
+        self._on_finish = None
+        if cb is not None:
+            cb()
+        return False
+
     def set_progress(self, fraction):
         self._target = max(0.0, min(1.0, float(fraction)))
         self.queue_draw()
 
     def set_running(self, on):
+        if not on:
+            self._cancel_finish()
         if on and not self._timer:
             self._timer = GLib.timeout_add(16, self._tick)
         elif not on and self._timer:
@@ -1356,9 +1390,12 @@ class SyncRing(Gtk.DrawingArea):
     def _tick(self):
         self._phase = (self._phase + 0.012) % 1000.0
         if self.state == "reading":
-            self._prog += (self._target - self._prog) * 0.18
-            if abs(self._target - self._prog) < 0.002:
+            speed = 0.34 if self._on_finish is not None else 0.18
+            self._prog += (self._target - self._prog) * speed
+            if abs(self._target - self._prog) < 0.004:
                 self._prog = self._target
+                if self._on_finish is not None and self._prog >= 1.0 and not self._finish_timer:
+                    self._finish_timer = GLib.timeout_add(140, self._fire_finish)
         self.queue_draw()
         return True
 
@@ -1389,7 +1426,7 @@ class SyncRing(Gtk.DrawingArea):
         # 3. Aro interno sutil
         cr.set_line_width(1.0)
         cr.new_sub_path()
-        cr.arc(cx, cy, 45.0, 0, math.tau)
+        cr.arc(cx, cy, 47.5, 0, math.tau)
         cr.set_source_rgba(0.32, 0.32, 0.38, 0.35)
         cr.stroke()
 
@@ -1413,9 +1450,10 @@ class SyncRing(Gtk.DrawingArea):
                 cr.arc(tx, ty, 3.2, 0, math.tau)
                 cr.set_source_rgb(1.0, 0.65, 0.63)
                 cr.fill()
-            pct = f"{int(round(p * 100))}%"
+            pct_val = int(round(p * 100))
+            pct = f"{pct_val}%"
             cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-            cr.set_font_size(28)
+            cr.set_font_size(24 if pct_val >= 100 else 27)
             ext = cr.text_extents(pct)
             cr.set_source_rgb(0.95, 0.95, 0.97)
             cr.move_to(cx - ext.width / 2 - ext.x_bearing, cy - ext.height / 2 - ext.y_bearing)

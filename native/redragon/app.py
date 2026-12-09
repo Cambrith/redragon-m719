@@ -633,21 +633,29 @@ class MainWindow(Adw.ApplicationWindow):
             self._last_state = (state, text)
             if state in ("ready", "bluetooth"):
                 self._cancel_boot_timer()
-                self.wait_ring.set_running(False)
-                self.root_stack.set_visible_child_name("main")
-                if state == "bluetooth":
-                    self.pages[2].stop_rec()
-                    if self.backend.battery is not None:
-                        self.batt.set_value(*self.backend.battery)
-                    else:
-                        self.batt.set_unknown("BT")
-                    self.refresh_pages(full=True)
-                    if self.backend.flash is None and self.active_tab != 4:
-                        self.ctx.select_tab(4)
-                elif prev_state in ("asleep", "bluetooth"):
-                    self.notice.dismiss()
-                self._sync_ui_mode()
-                self.pages[4].refresh_info()
+                def _enter_main():
+                    if self._last_state[0] not in ("ready", "bluetooth"):
+                        return
+                    self.wait_ring.set_running(False)
+                    self.root_stack.set_visible_child_name("main")
+                    if state == "bluetooth":
+                        self.pages[2].stop_rec()
+                        if self.backend.battery is not None:
+                            self.batt.set_value(*self.backend.battery)
+                        else:
+                            self.batt.set_unknown("BT")
+                        self.refresh_pages(full=True)
+                        if self.backend.flash is None and self.active_tab != 4:
+                            self.ctx.select_tab(4)
+                    elif prev_state in ("asleep", "bluetooth"):
+                        self.notice.dismiss()
+                    self._sync_ui_mode()
+                    self.pages[4].refresh_info()
+
+                if state == "ready" and prev_state == "reading" and self.root_stack.get_visible_child_name() == "wait":
+                    self.wait_ring.finish_reading(_enter_main)
+                else:
+                    _enter_main()
             else:
                 if state == "asleep":
                     self.pages[2].stop_rec()
