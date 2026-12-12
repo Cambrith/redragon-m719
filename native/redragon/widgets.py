@@ -1310,24 +1310,6 @@ class MousePhoto(Gtk.Box):
         cr.save()
         cr.scale(self._scale, self._scale)
 
-        # Iluminacao de estudio sutil sob o mouse
-        cx0, cy0 = self._orig_w * 0.50, self._orig_h * 0.56
-        glow = cairo.RadialGradient(cx0, cy0, 18, cx0, cy0, 210)
-        glow.add_color_stop_rgba(0.0, 1.0, 0.08, 0.06, 0.14)
-        glow.add_color_stop_rgba(0.55, 0.55, 0.05, 0.05, 0.05)
-        glow.add_color_stop_rgba(1.0, 0.0, 0.0, 0.0, 0.0)
-        cr.set_source(glow)
-        cr.rectangle(0, 0, self._orig_w, self._orig_h)
-        cr.fill()
-
-        top_hl = cairo.RadialGradient(self._orig_w * 0.45, self._orig_h * 0.32, 12,
-                                      self._orig_w * 0.45, self._orig_h * 0.32, 180)
-        top_hl.add_color_stop_rgba(0.0, 1.0, 1.0, 1.0, 0.045)
-        top_hl.add_color_stop_rgba(1.0, 1.0, 1.0, 1.0, 0.0)
-        cr.set_source(top_hl)
-        cr.rectangle(0, 0, self._orig_w, self._orig_h)
-        cr.fill()
-
         # Imagem 2x HD renderizada com filtro de alta qualidade
         cr.save()
         cr.scale(self._surf_scale, self._surf_scale)
