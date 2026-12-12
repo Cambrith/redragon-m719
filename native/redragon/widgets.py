@@ -261,10 +261,73 @@ def _blocked(handler):
     return cb
 
 
+def _install_combo_factories(row):
+    """Evita truncamento em 20 caracteres (ex.: 'English (United States)' em CJK)."""
+    inline_factory = Gtk.SignalListItemFactory()
+
+    def _on_inline_setup(_f, list_item):
+        lbl = Gtk.Label(xalign=0.0, valign=Gtk.Align.CENTER)
+        lbl.set_ellipsize(Pango.EllipsizeMode.END)
+        lbl.set_max_width_chars(32)
+        list_item.set_child(lbl)
+
+    def _on_inline_bind(_f, list_item):
+        item = list_item.get_item()
+        lbl = list_item.get_child()
+        if lbl is not None:
+            lbl.set_label(item.get_string() if item is not None else "")
+
+    inline_factory.connect("setup", _on_inline_setup)
+    inline_factory.connect("bind", _on_inline_bind)
+    row.set_factory(inline_factory)
+
+    list_factory = Gtk.SignalListItemFactory()
+
+    def _on_list_setup(_f, list_item):
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        lbl = Gtk.Label(xalign=0.0, valign=Gtk.Align.CENTER, hexpand=True)
+        lbl.set_ellipsize(Pango.EllipsizeMode.NONE)
+        chk = Gtk.Image.new_from_icon_name("object-select-symbolic")
+        chk.set_valign(Gtk.Align.CENTER)
+        box.append(lbl)
+        box.append(chk)
+        box._lbl = lbl
+        box._chk = chk
+        box._sig = None
+        list_item.set_child(box)
+
+    def _on_list_bind(_f, list_item):
+        box = list_item.get_child()
+        item = list_item.get_item()
+        if box is None:
+            return
+        box._lbl.set_label(item.get_string() if item is not None else "")
+
+        def _sync(*_):
+            box._chk.set_opacity(1.0 if list_item.get_item() == row.get_selected_item() else 0.0)
+
+        _sync()
+        if box._sig:
+            row.disconnect(box._sig)
+        box._sig = row.connect("notify::selected-item", _sync)
+
+    def _on_list_unbind(_f, list_item):
+        box = list_item.get_child()
+        if box is not None and getattr(box, "_sig", None):
+            row.disconnect(box._sig)
+            box._sig = None
+
+    list_factory.connect("setup", _on_list_setup)
+    list_factory.connect("bind", _on_list_bind)
+    list_factory.connect("unbind", _on_list_unbind)
+    row.set_list_factory(list_factory)
+
+
 def combo_row(title, items, on_change=None, subtitle=None):
     r = Adw.ComboRow(title=title)
     if subtitle:
         r.set_subtitle(subtitle)
+    _install_combo_factories(r)
     items_list = list(items)
     r._items = items_list
     r.set_model(Gtk.StringList.new(items_list))
