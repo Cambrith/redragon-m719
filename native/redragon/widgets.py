@@ -94,6 +94,10 @@ window.layout-wide .stage {{ padding: 11px 6px; min-width: 0; }}
 .color-btn-hex {{ font-family: monospace; font-size: 12.5px; font-weight: 600; color: #e2e2ea; }}
 .color-field-label {{ font-size: 10.5px; font-weight: 700; letter-spacing: 0.9px; color: #8e8e9a; }}
 .color-hex-entry {{ font-family: monospace; font-weight: 700; min-height: 34px; }}
+.scale-entry {{ min-height: 30px; padding: 2px 8px; font-weight: 700;
+    font-variant-numeric: tabular-nums; background: #141419;
+    border: 1px solid alpha(#ffffff, .12); border-radius: 8px; }}
+.scale-entry:focus-within {{ border-color: alpha({RED}, .75); }}
 .color-spin {{ min-height: 34px; }}
 .color-swatch-preset {{ padding: 2px; border-radius: 8px; min-width: 0; min-height: 0;
     border: 1.5px solid transparent; background: transparent; }}
@@ -381,8 +385,8 @@ def set_spin(row, value):
     row._blk = False
 
 
-def scale_row(title, lo, hi, step=1, on_change=None, subtitle=None, width=260):
-    """Linha com barra deslizante e o valor ao lado (alinhada pelo Adw)."""
+def scale_row(title, lo, hi, step=1, on_change=None, subtitle=None, width=260, editable=False, entry_tooltip=None):
+    """Linha com barra deslizante e o valor ao lado (rótulo ou campo digitável)."""
     r = Adw.ActionRow(title=title)
     if subtitle:
         r.set_subtitle(subtitle)
@@ -390,27 +394,147 @@ def scale_row(title, lo, hi, step=1, on_change=None, subtitle=None, width=260):
     sc.set_draw_value(False)
     sc.set_size_request(width, -1)
     sc.set_valign(Gtk.Align.CENTER)
-    val = Gtk.Label(label=str(lo))
-    val.set_width_chars(5)
-    val.set_xalign(1)
-    val.add_css_class("numeric")
     r.add_suffix(sc)
-    r.add_suffix(val)
-    r.scale, r.value_label, r._blk = sc, val, False
+
+    def _snap(raw):
+        clamped = max(lo, min(hi, raw))
+        if step > 1:
+            n = int(math.floor((clamped - lo) / step + 0.5))
+            return max(lo, min(hi, lo + n * step))
+        return int(round(clamped))
+
+    r.scale = sc
+    r._blk = False
+    r._lo, r._hi, r._step, r._last_val, r._dirty_text = lo, hi, step, lo, False
+
+    if editable:
+        entry = Gtk.Entry()
+        entry.set_text(str(lo))
+        entry.set_width_chars(5)
+        entry.set_max_width_chars(6)
+        entry.set_alignment(1.0)
+        entry.set_valign(Gtk.Align.CENTER)
+        entry.set_input_purpose(Gtk.InputPurpose.DIGITS)
+        entry.add_css_class("numeric")
+        entry.add_css_class("scale-entry")
+        if entry_tooltip:
+            entry.set_tooltip_text(entry_tooltip)
+        r.add_suffix(entry)
+        r.value_entry = entry
+        r.value_label = None
+
+        def _on_changed(_e):
+            if not r._blk:
+                r._dirty_text = True
+
+        def _apply_step(delta):
+            cleaned = entry.get_text().strip().replace(".", "").replace(",", "")
+            try:
+                base = _snap(int(cleaned))
+            except ValueError:
+                base = r._last_val
+            v = _snap(base + delta)
+            r._blk = True
+            r._dirty_text = False
+            r._last_val = v
+            entry.set_text(str(v))
+            sc.set_value(v)
+            r._blk = False
+            if on_change:
+                on_change(v)
+
+        def _commit_text(force=False):
+            if r._blk or (not force and not r._dirty_text):
+                return
+            cleaned = entry.get_text().strip().replace(".", "").replace(",", "")
+            try:
+                v = _snap(int(cleaned))
+            except ValueError:
+                v = r._last_val
+            r._blk = True
+            r._dirty_text = False
+            r._last_val = v
+            entry.set_text(str(v))
+            sc.set_value(v)
+            r._blk = False
+            if on_change:
+                on_change(v)
+
+        def _on_key(_ctrl, keyval, _keycode, state):
+            mult = 5 if (state & Gdk.ModifierType.SHIFT_MASK) else 1
+            if keyval in (Gdk.KEY_Up, Gdk.KEY_KP_Up):
+                _apply_step(step * mult)
+                return True
+            if keyval in (Gdk.KEY_Down, Gdk.KEY_KP_Down):
+                _apply_step(-step * mult)
+                return True
+            if keyval == Gdk.KEY_Escape:
+                r._blk = True
+                r._dirty_text = False
+                entry.set_text(str(r._last_val))
+                r._blk = False
+                return True
+            return False
+
+        def _on_scroll(_ctrl, _dx, dy):
+            if dy:
+                _apply_step(-step if dy > 0 else step)
+                return True
+            return False
+
+        entry.connect("changed", _on_changed)
+        entry.connect("activate", lambda *_: _commit_text(force=True))
+
+        focus_ctrl = Gtk.EventControllerFocus()
+        focus_ctrl.connect("leave", lambda *_: _commit_text(force=False))
+        entry.add_controller(focus_ctrl)
+
+        key_ctrl = Gtk.EventControllerKey()
+        key_ctrl.connect("key-pressed", _on_key)
+        entry.add_controller(key_ctrl)
+
+        scroll_ctrl = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL)
+        scroll_ctrl.connect("scroll", _on_scroll)
+        entry.add_controller(scroll_ctrl)
+
+        r._commit_text = _commit_text
+    else:
+        val = Gtk.Label(label=str(lo))
+        val.set_width_chars(5)
+        val.set_xalign(1)
+        val.add_css_class("numeric")
+        r.add_suffix(val)
+        r.value_label = val
+        r.value_entry = None
 
     def cb(s):
-        v = int(round(s.get_value()))
-        val.set_text(str(v))
+        v = _snap(s.get_value())
+        r._last_val = v
+        r._dirty_text = False
+        was_blk = r._blk
+        r._blk = True
+        if r.value_label is not None:
+            r.value_label.set_text(str(v))
+        elif r.value_entry is not None:
+            r.value_entry.set_text(str(v))
+        r._blk = was_blk
         if not r._blk and on_change:
             on_change(v)
+
     sc.connect("value-changed", cb)
     return r
 
 
 def set_scale(row, value):
     row._blk = True
-    row.scale.set_value(value)
-    row.value_label.set_text(str(int(value)))
+    row._dirty_text = False
+    v = int(value)
+    row._last_val = v
+    row.scale.set_value(v)
+    if getattr(row, "value_label", None) is not None:
+        row.value_label.set_text(str(v))
+    if getattr(row, "value_entry", None) is not None:
+        row.value_entry.set_text(str(v))
     row._blk = False
 
 

@@ -434,8 +434,17 @@ class SensorPage(Page):
         crow.set_activatable(False)
         crow.set_child(self.chips_box)
         g.add(crow)
-        self.sc_dpi = scale_row(tr("sensor.dpi.selected"), 100, 16000, 100, self._dpi,
-                                tr("sensor.dpi.range"), width=190)
+        self.sc_dpi = scale_row(
+            tr("sensor.dpi.selected"),
+            100,
+            16000,
+            100,
+            self._dpi,
+            tr("sensor.dpi.range"),
+            width=165,
+            editable=True,
+            entry_tooltip=tr("sensor.dpi.entry_tip"),
+        )
         g.add(self.sc_dpi)
         self.color_row = Adw.ActionRow(title=tr("sensor.dpi.color"), subtitle=tr("sensor.dpi.color_sub"))
         self.color_btn = W.ColorButton(on_change=self._color, parent_fn=lambda: self.ctx.win)

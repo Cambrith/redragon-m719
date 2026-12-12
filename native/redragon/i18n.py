@@ -453,6 +453,11 @@ STRINGS = {
         "pt": "Faixa de 100 a 16.000 DPI",
         "zh": "可调范围：100 至 16000 DPI",
     },
+    "sensor.dpi.entry_tip": {
+        "en": "Type a value (100 to 16,000, steps of 100) and press Enter",
+        "pt": "Digite um valor (100 a 16.000, múltiplos de 100) e pressione Enter",
+        "zh": "输入数值（100 至 16000，步进 100）并按回车确认",
+    },
     "sensor.dpi.color": {"en": "Indicator color", "pt": "Cor indicadora", "zh": "指示灯颜色"},
     "sensor.dpi.color_sub": {
         "en": "Indicator LED color when this stage is active",
